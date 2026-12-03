@@ -1,0 +1,16 @@
+{
+	"geode": "6.0.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "arcticwoof.currency-reward-api",
+	"name": "Currency Reward API",
+	"version": "v1.0.0",
+	"developer": "ArcticWoof",
+	"description": "API for adding custom currencies to Currency Reward Layer",
+	"dependencies": {},
+	"tags": ["api"]
+}
