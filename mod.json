@@ -12,5 +12,12 @@
 	"developer": "ArcticWoof",
 	"description": "API for adding custom currencies to Currency Reward Layer",
 	"dependencies": {},
-	"tags": ["api"]
+	"tags": ["api"],
+		"resources": {
+		"spritesheets": {
+			"sprites": [
+				"resources/*.png"
+			]
+		}
+	}
 }

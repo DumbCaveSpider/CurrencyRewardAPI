@@ -13,8 +13,17 @@ This makes adding custom currency to your mod as simple as calling `appendCurren
 ---
 
 ### Developers Use
+Add the depecency to your `mod.json`:
 
-To use the mod, use this example on how to add your own currency at the end level layer:
+```json
+{
+    "dependencies": {
+        "arcticwoof.currency-reward-api": ">=v1.0.0"
+    }
+}
+```
+
+To use this API mod, use this example on how to add your own currency at the end level layer:
 
 ```cpp
 // Append your custom currency to the list, then call the vanilla EndLevelLayer::playEndEffect since this function already calls CurrencyRewardLayer::create
@@ -43,5 +52,6 @@ void showReward() {
     appendCurrency(CCSprite::createWithSpriteFrameName("GJ_hammerIcon_001.png"), 0, 100, false, ccColor3B{ 0, 255, 115 });
     auto reward = CurrencyRewardLayer::create(0, 0, 0, 0, CurrencySpriteType::Icon, 0, CurrencySpriteType::Icon, 0, cocos2d::CCPoint{}, CurrencyRewardType::Default, 0.f, 1.f); 
 }
+```
 
-![King Clawthorne](arcticwoof.rated_layouts/king.png)
+![King Clawthorne](arcticwoof.currency-reward-api/king.png)
