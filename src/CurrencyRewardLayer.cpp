@@ -1,3 +1,8 @@
+// recreated the entire CurrencyRewardLayer. this is mainly for me to have a more flexible currency reward layer
+// instead of having to hook the vanilla currency reward layer. plus its custom made :)
+// most of the code here is from vanilla CurrencyRewardLayer class but did some modification to work with custom currency sprites
+// its mostly terribly written code :(
+
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CurrencyRewardLayer.hpp>
 #include "../include/PendingCurrency.hpp"
@@ -120,8 +125,6 @@ static BurstLook orbBurstLook(int count, float time) {
     return look;
 }
 
-// recreated the entire CurrencyRewardLayer. this is mainly for me to have a more flexible currency reward layer
-// instead of having to hook the vanilla currency reward layer. plus its custom made :)
 
 class $modify(CurrencyRewardLayer) {
     struct Fields {

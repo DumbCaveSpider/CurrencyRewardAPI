@@ -17,9 +17,9 @@ This makes adding custom currency to your mod as simple as calling `appendCurren
 To use the mod, use this example on how to add your own currency at the end level layer:
 
 ```cpp
-// Append your custom currency to the list, then call the vanilla EndLevelLayer::playEndEffect since this function calls
-// CurrencyRewardLayer::create
-#include <arcticwoof/API.hpp>
+// Append your custom currency to the list, then call the vanilla EndLevelLayer::playEndEffect since this function already calls CurrencyRewardLayer::create
+
+#include <arcticwoof.currency-reward-api/API.hpp>
 
 using namespace arcticwoof::currency;
 
@@ -34,7 +34,8 @@ or you can manually call `CurrencyRewardLayer::create` and add your own custom c
 ```cpp
 // First append your custom currency to the list
 // Then call the CurrencyRewardLayer::create AFTER you have appended your currency, and it will handle the rest
-#include <arcticwoof/API.hpp>
+
+#include <arcticwoof.currency-reward-api/API.hpp>
 
 using namespace arcticwoof::currency;
 

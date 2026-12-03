@@ -74,6 +74,12 @@ namespace arcticwoof::currency {
         auto object = CurrencySprite::create(CurrencySpriteType::Orb, false);
         if (!object) return nullptr;
 
+        if (auto outdated = object->m_burstSprite) {
+            outdated->release();
+            object->m_burstSprite = nullptr;
+        }
+        object->setTextureRect(CCRectZero, false, CCSizeZero);
+
         object->addChild(icon);
         icon->setPosition(CCPointZero);
 
@@ -91,8 +97,6 @@ namespace arcticwoof::currency {
             inner->setColor(ccColor3B{255, 255, 255});
             inner->runAction(CCRepeatForever::create(CCRotateBy::create(1.f, -180.f * direction)));
         }
-        if (auto outdated = object->m_burstSprite)
-            outdated->release();
         burst->retain();
         object->m_burstSprite = burst;
         return object;
