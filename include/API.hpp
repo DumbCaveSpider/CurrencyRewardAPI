@@ -9,8 +9,8 @@ namespace arcticwoof::currency {
     /**
      * @brief Appends a currency to the pending queue for the next CurrencyRewardLayer to display.
      * @param sprite The sprite for the currency.
-     * @param value The value of the currency.
-     * @param count The count of the currency.
+     * @param value The initial value of the currency.
+     * @param count The count of the currency to increment.
      * @param blending Whether the currency should use blending.
      * @param color The color of the currency.
      * @param shine Whether the currency should have a shine effect.
