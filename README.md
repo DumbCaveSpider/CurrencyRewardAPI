@@ -26,16 +26,17 @@ Add the depecency to your `mod.json`:
 To use this API mod, use this example on how to add your own currency at the end level layer:
 
 ```cpp
-// Append your custom currency to the list, then call the vanilla EndLevelLayer::playEndEffect since this function already calls CurrencyRewardLayer::create
+// Append your custom currency to the list, then call the vanilla EndLevelLayer::showLayer
+// This handles the rewards container and display your custom currency with the vanilla currency container
 
 #include <arcticwoof.currency-reward-api/API.hpp>
 
 using namespace arcticwoof::currency;
 
 class $modify(EndLevelLayer) {
-    void playEndEffect() {
+    void showLayer() {
         appendCurrency(CCSprite::createWithSpriteFrameName("GJ_hammerIcon_001.png"), 0, 100, false, ccColor3B{ 0, 255, 115 });
-        EndLevelLayer::playEndEffect();
+        EndLevelLayer::showLayer();
     }
 };
 ```
