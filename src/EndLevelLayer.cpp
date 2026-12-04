@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <functional>
 
-#include "../include/PendingCurrency.hpp"
+#include "CurrencyQueue.hpp"
 
 using namespace geode::prelude;
 
@@ -173,12 +173,12 @@ namespace arcticwoof::currency::endlevel {
     }
 
     bool hasPendingCurrency() {
-        return !pendingCurrencyQueue().empty();
+        return CurrencyQueue::get()->hasPending();
     }
 
     void showPendingRows(EndLevelLayer* layer) {
         if (!layer || gCustomRowsShown) return;
-        auto& queue = pendingCurrencyQueue();
+        auto const& queue = CurrencyQueue::get()->pending();
         if (queue.empty()) return;
         auto menu = findRewardColumn(layer->m_mainLayer);
         if (!menu) return;

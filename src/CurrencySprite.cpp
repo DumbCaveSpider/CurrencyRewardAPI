@@ -1,6 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/binding/CurrencySprite.hpp>
-#include "../include/CurrencySpriteKit.hpp"
+#include "CurrencySpriteKit.hpp"
 
 using namespace geode::prelude;
 

@@ -13,7 +13,12 @@
 	"description": "API for adding custom currencies to Currency Reward Layer",
 	"dependencies": {},
 	"tags": ["api"],
-		"resources": {
+	"api": {
+		"include": [
+			"include/*.hpp"
+		]
+	},
+	"resources": {
 		"spritesheets": {
 			"sprites": [
 				"resources/*.png"

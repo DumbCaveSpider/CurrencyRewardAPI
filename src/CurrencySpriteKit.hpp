@@ -1,4 +1,5 @@
 #pragma once
+
 #include <Geode/Geode.hpp>
 
 using namespace geode::prelude;
@@ -12,4 +13,3 @@ namespace arcticwoof::currency {
     void addGlowShine(cocos2d::CCSprite* glow, cocos2d::ccColor3B primary, cocos2d::ccColor3B accent);
     void addSpawnFlash(cocos2d::CCNode* parent, cocos2d::CCSprite* source, cocos2d::CCPoint position);
 }
-    

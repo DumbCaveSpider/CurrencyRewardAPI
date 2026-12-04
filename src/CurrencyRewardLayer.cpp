@@ -5,8 +5,8 @@
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CurrencyRewardLayer.hpp>
-#include "../include/PendingCurrency.hpp"
-#include "../include/CurrencySpriteKit.hpp"
+#include "CurrencyQueue.hpp"
+#include "CurrencySpriteKit.hpp"
 #include <vector>
 
 using namespace geode::prelude;
@@ -299,7 +299,7 @@ class $modify(CurrencyRewardLayer) {
     }
 
     void addPendingCurrencyRows(CCPoint origin) {
-        auto& pending = arcticwoof::currency::pendingCurrencyQueue();
+        auto const& pending = CurrencyQueue::get()->pending();
         if (pending.empty())
             return;
         for (auto const& currency : pending) {
@@ -352,7 +352,7 @@ class $modify(CurrencyRewardLayer) {
             row.remaining = static_cast<int>(row.objects.size());
             m_fields->pendingRows.push_back(row);
         }
-        arcticwoof::currency::clearPendingCurrency();
+        CurrencyQueue::get()->clear();
     }
 
     bool settlePendingObject(CurrencySprite* object) {

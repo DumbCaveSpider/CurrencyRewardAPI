@@ -58,7 +58,10 @@ void showReward() {
 ```
 
 ### Clear Pending Custom Currencies
-You can clear all pending custom currencies by calling `clearPendingCurrencies()` and that will remove all pending custom currencies that have been appended to the list. <cy>This is useful if you want to reset the list of custom currencies before appending new ones.</c>
+You can clear all pending custom currencies by calling `clearPendingCurrencies()` and that will remove all pending custom currencies that have been appended to the list.
 
+### Credits
+
+- <cg>**Mod Logo Design**:</c> [Darkore](user:3595559)
 
 ![King Clawthorne](arcticwoof.currency-reward-api/king.png)
