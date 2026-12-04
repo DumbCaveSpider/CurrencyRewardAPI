@@ -5,7 +5,9 @@
 #include <Geode/loader/Event.hpp>
 #include <Geode/loader/EventExport.hpp>
 #include <Geode/loader/Loader.hpp>
+#include <Geode/loader/Mod.hpp>
 #include <Geode/loader/ModEvent.hpp>
+#include <string_view>
 #include <utility>
 
 #define MY_MOD_ID "arcticwoof.currency-reward-api"
@@ -32,6 +34,21 @@ void waitForCurrencyRewardAPI(F&& callback) {
     }
 }
 
+// id of the mod the calling code was compiled into
+// Mod::get() is per binary, so from inside this inline function it resolves to the caller, not to us
+inline std::string_view callerModID() {
+    auto mod = geode::Mod::get();
+    if (!mod) return {};
+    return mod->getID();
+}
+
+namespace internal {
+    // the ownerID param is the id of the mod doing the call, filled in by the wrappers below
+    GEODE_EVENT_EXPORT(void, appendCurrencyForMod, (cocos2d::CCSprite * sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine, std::string_view ownerID), (sprite, value, count, blending, color, shine, ownerID));
+
+    GEODE_EVENT_EXPORT(void, clearAllPendingCurrencyForMod, (std::string_view ownerID), (ownerID));
+} // namespace internal
+
 /**
  * @brief Appends a currency to the pending queue for the next CurrencyRewardLayer to display.
  * @param sprite The sprite for the currency.
@@ -41,11 +58,16 @@ void waitForCurrencyRewardAPI(F&& callback) {
  * @param color The color of the currency.
  * @param shine Whether the currency should have a shine effect.
  */
-GEODE_EVENT_EXPORT(void, appendCurrency, (cocos2d::CCSprite * sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine), (sprite, value, count, blending, color, shine));
+inline void appendCurrency(cocos2d::CCSprite* sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine) {
+    internal::appendCurrencyForMod(sprite, value, count, blending, color, shine, callerModID());
+}
 
 /**
- * @brief Clears all pending currency that has been appended
+ * @brief Clears the pending currency that the calling mod appended
+ * @note Currency queued by other mods is kept, so mods can not clear each other's rewards.
  */
-GEODE_EVENT_EXPORT(void, clearAllPendingCurrency, (), ());
+inline void clearAllPendingCurrency() {
+    internal::clearAllPendingCurrencyForMod(callerModID());
+}
 
 } // namespace arcticwoof::currency

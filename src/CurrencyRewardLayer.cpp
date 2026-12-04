@@ -312,8 +312,8 @@ class $modify(CurrencyRewardLayer) {
             CCSprite* icon = addCounterRow(label, currency.value, currency.color, -1, currency.sprite, fit);
             if (!icon || !label)
                 continue;
-            if (currency.blending)
-                icon->setBlendFunc(ccBlendFunc{GL_SRC_ALPHA, GL_ONE});
+            // if (currency.blending)
+            //     icon->setBlendFunc(ccBlendFunc{GL_SRC_ALPHA, GL_ONE});
 
             m_fields->customColor = currency.color;
 

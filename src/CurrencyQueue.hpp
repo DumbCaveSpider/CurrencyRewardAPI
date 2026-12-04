@@ -2,6 +2,7 @@
 
 #include "PendingCurrency.hpp"
 #include <Geode/Geode.hpp>
+#include <string_view>
 #include <vector>
 
 using namespace geode::prelude;
@@ -11,8 +12,8 @@ class CurrencyQueue {
 public:
     static CurrencyQueue* get();
 
-    void appendCurrency(cocos2d::CCSprite* sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine);
-    void clearAllPendingCurrency();
+    void appendCurrency(cocos2d::CCSprite* sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine, std::string_view ownerID);
+    void clearAllPendingCurrency(std::string_view ownerID);
     void clear();
 
     std::vector<arcticwoof::currency::PendingCurrency> const& pending() const;

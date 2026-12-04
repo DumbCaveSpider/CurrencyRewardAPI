@@ -12,18 +12,16 @@
 	"developer": "ArcticWoof",
 	"description": "API for adding custom currencies to Currency Reward Layer",
 	"dependencies": {},
-	"tags": ["api"],
+	"tags": ["api", "universal"],
 	"api": {
 		"include": [
 			"include/*.hpp"
 		]
 	},
 	"resources": {
-		"spritesheets": {
-			"sprites": [
-				"resources/*.png"
-			]
-		}
+		"sprites": [
+			"resources/*.png"
+		]
 	},
 	"links": {
 		"source": "https://github.com/DumbCaveSpider/CurrencyRewardAPI",

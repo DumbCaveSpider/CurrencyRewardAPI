@@ -1,47 +1,53 @@
 # Currency Reward API
 
-**API for adding custom currency on the Currency Reward Layer**
+**<co>API</c> for adding <cg>custom currency</c> on the <cy>Currency Reward Layer</c>**
 
 ---
 
 ### About
 
-This API mod allows mod developers to add their own custom currency rewards with ease. It handles all of the vanilla currency logic like the animation and the node positioning.
+This <co>API mod</c> allows mod developers to add their own <cg>custom currency rewards</c> with ease. It handles all of the <cy>vanilla currency logic</c> like the <cj>animation</c> and the <cl>node positioning</c>.
 
-This makes adding custom currency to your mod as simple as calling `appendCurrency` with your own currency sprite and call `CurrencyRewardLayer::create` and it will handle the rest.
+This makes adding <cg>custom currency</c> to your mod as simple as calling `appendCurrency` with your own currency sprite and call `CurrencyRewardLayer::create` and it will handle the rest.
+
+It also handles the <cy>currency reward container</c> in the <cg>EndLevelLayer</c> for you in a nice and clean way.
+
+It also includes some quality of life features like <cg>formatted counter labels</c>, <cp>custom colors</c>, and <cc>blending</c> for your currency sprite.
 
 ---
 
-### Developers Use
-Add the depecency to your `mod.json`:
+### <cj>Developers Use</c>
+
+Add the following <cy>dependency</c> to your `mod.json`:
 
 ```json
 {
-    "dependencies": {
-        "arcticwoof.currency-reward-api": ">=v1.0.0"
-    }
+  "dependencies": {
+    "arcticwoof.currency-reward-api": ">=v1.0.0"
+  }
 }
 ```
 
-To use this API mod, use this example on how to add your own currency at the end level layer:
+To use this <co>API mod</c>, use this example on how to add your own <cg>currency</c> at the <cy>end level layer</c>:
 
 ```cpp
-// Append your custom currency to the list, then call the vanilla EndLevelLayer::showLayer
-// This handles the rewards container and display your custom currency with the vanilla currency container
-// Cool thing is that you can use the appendCurrency function in any layer and will display your custom currency in the End Level Layer when EndLevelLayer::showLayer is called
+// Cool thing is that you can use the appendCurrency function in any layer/function and will display your custom currency in the End Level Layer when EndLevelLayer::showLayer is called
+// Be sure that you call appendCurrency before EndLevelLayer::showLayer is called, otherwise your custom currency will not be displayed
 
 #include <arcticwoof.currency-reward-api/API.hpp>
 
 using namespace arcticwoof::currency;
 
-class $modify(EndLevelLayer) {
-    void showLayer() {
+class $modify(PlayLayer) {
+    void levelComplete() {
         appendCurrency(CCSprite::createWithSpriteFrameName("GJ_hammerIcon_001.png"), 0, 100, false, ccColor3B{ 0, 255, 115 }, true);
-        EndLevelLayer::showLayer();
+        PlayLayer::levelComplete();
     }
 };
 ```
-Or you can manually call `CurrencyRewardLayer::create` and add your own custom currency sprite to the layer.
+
+Or you can <cl>manually</c> call `CurrencyRewardLayer::create` and add your own <cg>custom currency sprite</c> to the layer.
+
 ```cpp
 // First append your custom currency to the list
 // Then call the CurrencyRewardLayer::create AFTER you have appended your currency, and it will handle the rest
@@ -53,14 +59,18 @@ using namespace arcticwoof::currency;
 
 void showReward() {
     appendCurrency(CCSprite::createWithSpriteFrameName("GJ_hammerIcon_001.png"), 0, 100, false, ccColor3B{ 0, 255, 115 }, true);
-    auto reward = CurrencyRewardLayer::create(0, 0, 0, 0, CurrencySpriteType::Icon, 0, CurrencySpriteType::Icon, 0, cocos2d::CCPoint{}, CurrencyRewardType::Default, 0.f, 1.f); 
+    auto reward = CurrencyRewardLayer::create(0, 0, 0, 0, CurrencySpriteType::Icon, 0, CurrencySpriteType::Icon, 0, cocos2d::CCPoint{}, CurrencyRewardType::Default, 0.f, 1.f);
+    if (reward) addChild(reward, 100);
 }
 ```
 
-### Clear Pending Custom Currencies
-You can clear all pending custom currencies by calling `clearPendingCurrencies()` and that will remove all pending custom currencies that have been appended to the list.
+### <cr>Clear Pending Custom Currencies</c>
+You can clear the <cg>pending custom currencies</c> your mod has appended by calling `clearAllPendingCurrency()`. This only removes the currency <cg>your mod</c> queued, so currency appended by other mods is left alone and mods can not clear each other's rewards.
+<cy>This only clears the pending currencies that your mod has added and will not affect any other mod's currencies.</c>
 
-### Credits
+---
+
+### <cs>Credits</c>
 
 - <cg>**Mod Logo Design**:</c> [Darkore](user:3595559)
 

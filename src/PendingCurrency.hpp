@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Geode/Geode.hpp>
+#include <string>
 #include <vector>
 
 namespace arcticwoof::currency {
@@ -11,5 +12,6 @@ namespace arcticwoof::currency {
         cocos2d::ccColor3B color = cocos2d::ccWHITE;
         bool blending = false;
         bool shine = true;  // draw the spinning sparkles around the icon
+        std::string ownerID;  // id of the mod that appended this currency
     };
 }

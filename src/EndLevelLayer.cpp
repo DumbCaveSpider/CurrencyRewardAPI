@@ -29,9 +29,11 @@ namespace arcticwoof::currency::endlevel {
     int gVanillaRows = 0;
     bool gCustomRowsShown = false;
 
-    CCMenuItem* gStarsItem = nullptr;
-    CCMenuItem* gOrbsItem = nullptr;
-    CCMenuItem* gDiamondsItem = nullptr;
+    std::vector<arcticwoof::currency::PendingCurrency> gPendingSnapshot;
+
+    CCNode* gStarsItem = nullptr;
+    CCNode* gOrbsItem = nullptr;
+    CCNode* gDiamondsItem = nullptr;
 
     float rowStep() {
         return kRowHeight + gColumnGap;
@@ -43,7 +45,7 @@ namespace arcticwoof::currency::endlevel {
 
     Label* addRewardLabel(CCNode* node, CCNode* icon, int amount, float limitWidth = 0.f) {
         if (!node || !icon) return nullptr;
-        auto label = Label::create("+" + numToString(amount > 0 ? amount : 0), "bigFont.fnt");
+        auto label = Label::create("+" + GameToolbox::pointsToString(amount > 0 ? amount : 0), "bigFont.fnt");
         if (!label) return nullptr;
         label->setAnchorPoint(CCPoint{1.f, 0.5f});
         node->addChild(label);
@@ -152,15 +154,13 @@ namespace arcticwoof::currency::endlevel {
         return layer->convertToNodeSpace(world);
     }
 
-    CCMenuItem* pushRewardRow(CCMenu* menu, CCNode* anim) {
+    CCNode* pushRewardRow(CCMenu* menu, CCNode* anim) {
         if (!menu || !anim) return nullptr;
-        auto item = CCMenuItem::create();
+        auto item = CCNode::create();
         if (!item) return nullptr;
 
         item->setContentSize(rowSize());
         item->setAnchorPoint(CCPoint{0.5f, 0.5f});
-        item->ignoreAnchorPointForPosition(false);
-        item->setEnabled(false);
         item->addChild(anim);
         anim->setPosition(CCPoint{kRowWidth * 0.5f, kRowHeight * 0.5f});
 
@@ -176,12 +176,78 @@ namespace arcticwoof::currency::endlevel {
         return CurrencyQueue::get()->hasPending();
     }
 
+    void clearPendingSnapshot() {
+        for (auto const& currency : gPendingSnapshot) {
+            if (currency.sprite)
+                currency.sprite->release();
+        }
+        gPendingSnapshot.clear();
+    }
+
+    // called before the vanilla showLayer drains the queue, holds its own sprite references
+    void capturePendingSnapshot() {
+        clearPendingSnapshot();
+        for (auto const& currency : CurrencyQueue::get()->pending()) {
+            if (!currency.sprite) continue;
+            currency.sprite->retain();
+            gPendingSnapshot.push_back(currency);
+        }
+    }
+
+    bool hasSnapshotCurrency() {
+        return !gPendingSnapshot.empty();
+    }
+
+    bool sameCurrency(arcticwoof::currency::PendingCurrency const& left,
+        arcticwoof::currency::PendingCurrency const& right) {
+        return left.sprite == right.sprite && left.value == right.value && left.count == right.count;
+    }
+
+    // picks up currencies appended by hooks that ran after our snapshot was taken
+    void mergeQueuedIntoSnapshot() {
+        auto const& pending = CurrencyQueue::get()->pending();
+        for (size_t i = 0; i < pending.size(); i++) {
+            auto const& queued = pending[i];
+            if (!queued.sprite) continue;
+            size_t queuedBefore = 0;
+            for (size_t j = 0; j < i; j++) {
+                if (sameCurrency(pending[j], queued)) queuedBefore++;
+            }
+            size_t captured = 0;
+            for (auto const& snapshot : gPendingSnapshot) {
+                if (sameCurrency(snapshot, queued)) captured++;
+            }
+            if (captured > queuedBefore) continue;
+            queued.sprite->retain();
+            gPendingSnapshot.push_back(queued);
+        }
+    }
+
     void showPendingRows(EndLevelLayer* layer) {
         if (!layer || gCustomRowsShown) return;
-        auto const& queue = CurrencyQueue::get()->pending();
+
+        bool owned = hasSnapshotCurrency();
+        std::vector<arcticwoof::currency::PendingCurrency> queue;
+        if (owned) {
+            queue.swap(gPendingSnapshot);
+        } else {
+            queue = CurrencyQueue::get()->pending();
+        }
+
+        auto releaseOwned = [owned, &queue]() {
+            if (!owned) return;
+            for (auto const& currency : queue) {
+                if (currency.sprite)
+                    currency.sprite->release();
+            }
+        };
+
         if (queue.empty()) return;
         auto menu = findRewardColumn(layer->m_mainLayer);
-        if (!menu) return;
+        if (!menu) {
+            releaseOwned();
+            return;
+        }
 
         gCustomPending = 0;
         for (auto const& currency : queue) {
@@ -191,7 +257,7 @@ namespace arcticwoof::currency::endlevel {
             if (!anim) continue;
             anim->addChild(icon);
             icon->setPosition(CCPoint{kIconX, 0.f});
-            auto label = addRewardLabel(anim, icon, currency.value + currency.count, kLabelFit);
+            auto label = addRewardLabel(anim, icon, currency.count, kLabelFit);
             auto item = pushRewardRow(menu, anim);
             if (!item) continue;
 
@@ -210,6 +276,7 @@ namespace arcticwoof::currency::endlevel {
                 }),
                 nullptr));
         }
+        releaseOwned();
         if (gCustomPending == 0) return;
         gCustomRowsShown = true;
     }
@@ -225,6 +292,7 @@ class $modify(EndLevelLayer) {
         gStarsItem = nullptr;
         gOrbsItem = nullptr;
         gDiamondsItem = nullptr;
+        clearPendingSnapshot();
         EndLevelLayer::customSetup();
         this->buildRewardColumn();
     }
@@ -234,12 +302,15 @@ class $modify(EndLevelLayer) {
         gStarsItem = nullptr;
         gOrbsItem = nullptr;
         gDiamondsItem = nullptr;
+        capturePendingSnapshot(); // grab the queue before the currency reward layer created below drains it
         EndLevelLayer::showLayer(instant);
+        mergeQueuedIntoSnapshot();
         if (auto menu = findRewardColumn(m_mainLayer)) menu->updateLayout();
-        if (gVanillaRows == 0 && hasPendingCurrency()) this->playEndEffect();
+        bool pending = hasSnapshotCurrency() || hasPendingCurrency();
+        if (gVanillaRows == 0 && pending) this->playEndEffect();
     }
 
-    void refreshRowPosition(CCMenuItem* item, CCPoint& out) {
+    void refreshRowPosition(CCNode* item, CCPoint& out) {
         if (!item) return;
         auto menu = findRewardColumn(m_mainLayer);
         if (!menu) return;
@@ -248,7 +319,7 @@ class $modify(EndLevelLayer) {
 
     void playEndEffect() {
         if (gCustomPending > 0) return;
-        if (hasPendingCurrency() && !gCustomRowsShown) {
+        if (hasSnapshotCurrency() || hasPendingCurrency()) {
             showPendingRows(this);
             if (gCustomPending > 0) return;
         }
