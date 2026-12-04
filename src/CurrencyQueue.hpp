@@ -12,7 +12,7 @@ class CurrencyQueue {
 public:
     static CurrencyQueue* get();
 
-    void appendCurrency(cocos2d::CCSprite* sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine, std::string_view ownerID);
+    void appendCurrency(cocos2d::CCSprite* icon, cocos2d::CCSprite* currency, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine, std::string_view ownerID);
     void clearAllPendingCurrency(std::string_view ownerID);
     void clear();
 

@@ -258,7 +258,7 @@ class $modify(CurrencyRewardLayer) {
         addChild(wave, 9);
     }
 
-    CurrencySprite* addPendingObject(CCSprite* source, CCPoint origin, CCPoint target, BurstLook const& look, float scale, int objectCount, ccColor3B color, bool trail, bool shine) {
+    CurrencySprite* addPendingObject(CCSprite* source, CCPoint origin, CCPoint target, BurstLook const& look, float scale, int objectCount, ccColor3B color, bool trail, bool shine, bool blending) {
         if (!source || !source->getTexture())
             return nullptr;
 
@@ -269,6 +269,8 @@ class $modify(CurrencyRewardLayer) {
 
         CCPoint start = origin + CCPoint(randomOffset(10.f), randomOffset(10.f));
         if (auto burst = object->m_burstSprite) {
+            if (blending)
+                burst->setBlendFunc(ccBlendFunc{GL_SRC_ALPHA, GL_ONE});
             addChild(burst, -10);
             burst->setPosition(start);
             object->addFollower(burst);
@@ -303,17 +305,15 @@ class $modify(CurrencyRewardLayer) {
         if (pending.empty())
             return;
         for (auto const& currency : pending) {
-            if (!currency.sprite)
+            if (!currency.icon)
                 continue;
             geode::Label* label = nullptr;
-            CCSize sourceSize = currency.sprite->getContentSize();
+            CCSize sourceSize = currency.icon->getContentSize();
             float longestSide = sourceSize.width > sourceSize.height ? sourceSize.width : sourceSize.height;
             float fit = longestSide > 0.f ? kCounterFitSize / longestSide : 1.f;
-            CCSprite* icon = addCounterRow(label, currency.value, currency.color, -1, currency.sprite, fit);
+            CCSprite* icon = addCounterRow(label, currency.value, currency.color, -1, currency.icon, fit);
             if (!icon || !label)
                 continue;
-            // if (currency.blending)
-            //     icon->setBlendFunc(ccBlendFunc{GL_SRC_ALPHA, GL_ONE});
 
             m_fields->customColor = currency.color;
 
@@ -323,6 +323,8 @@ class $modify(CurrencyRewardLayer) {
             row.total = currency.value + currency.count;
             row.shown = currency.value;
 
+            // the flying sprites use their own sprite, blending is only ever applied to them
+            CCSprite* source = currency.currency ? currency.currency : currency.icon;
             BurstLook look = orbBurstLook(currency.count, m_time);
 
             int sprites = currency.count < kMaxObjects ? currency.count : kMaxObjects;
@@ -343,7 +345,7 @@ class $modify(CurrencyRewardLayer) {
             CCPoint target = counterIconPosition(icon);
             int trails = 0;
             for (int i = 0; i < sprites; i++) {
-                auto object = addPendingObject(currency.sprite, origin, target, look, scales[i], counts[i], currency.color, trails < kMaxFireballs, currency.shine);
+                auto object = addPendingObject(source, origin, target, look, scales[i], counts[i], currency.color, trails < kMaxFireballs, currency.shine, currency.blending);
                 if (!object)
                     continue;
                 trails++;

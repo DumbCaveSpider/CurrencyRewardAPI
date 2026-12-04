@@ -176,10 +176,19 @@ namespace arcticwoof::currency::endlevel {
         return CurrencyQueue::get()->hasPending();
     }
 
+    void retainPendingCurrency(arcticwoof::currency::PendingCurrency const& currency) {
+        if (currency.icon) currency.icon->retain();
+        if (currency.currency && currency.currency != currency.icon) currency.currency->retain();
+    }
+
+    void releasePendingCurrency(arcticwoof::currency::PendingCurrency const& currency) {
+        if (currency.icon) currency.icon->release();
+        if (currency.currency && currency.currency != currency.icon) currency.currency->release();
+    }
+
     void clearPendingSnapshot() {
         for (auto const& currency : gPendingSnapshot) {
-            if (currency.sprite)
-                currency.sprite->release();
+            releasePendingCurrency(currency);
         }
         gPendingSnapshot.clear();
     }
@@ -188,8 +197,8 @@ namespace arcticwoof::currency::endlevel {
     void capturePendingSnapshot() {
         clearPendingSnapshot();
         for (auto const& currency : CurrencyQueue::get()->pending()) {
-            if (!currency.sprite) continue;
-            currency.sprite->retain();
+            if (!currency.icon) continue;
+            retainPendingCurrency(currency);
             gPendingSnapshot.push_back(currency);
         }
     }
@@ -200,7 +209,8 @@ namespace arcticwoof::currency::endlevel {
 
     bool sameCurrency(arcticwoof::currency::PendingCurrency const& left,
         arcticwoof::currency::PendingCurrency const& right) {
-        return left.sprite == right.sprite && left.value == right.value && left.count == right.count;
+        return left.icon == right.icon && left.currency == right.currency &&
+               left.value == right.value && left.count == right.count;
     }
 
     // picks up currencies appended by hooks that ran after our snapshot was taken
@@ -208,7 +218,7 @@ namespace arcticwoof::currency::endlevel {
         auto const& pending = CurrencyQueue::get()->pending();
         for (size_t i = 0; i < pending.size(); i++) {
             auto const& queued = pending[i];
-            if (!queued.sprite) continue;
+            if (!queued.icon) continue;
             size_t queuedBefore = 0;
             for (size_t j = 0; j < i; j++) {
                 if (sameCurrency(pending[j], queued)) queuedBefore++;
@@ -218,7 +228,7 @@ namespace arcticwoof::currency::endlevel {
                 if (sameCurrency(snapshot, queued)) captured++;
             }
             if (captured > queuedBefore) continue;
-            queued.sprite->retain();
+            retainPendingCurrency(queued);
             gPendingSnapshot.push_back(queued);
         }
     }
@@ -237,8 +247,7 @@ namespace arcticwoof::currency::endlevel {
         auto releaseOwned = [owned, &queue]() {
             if (!owned) return;
             for (auto const& currency : queue) {
-                if (currency.sprite)
-                    currency.sprite->release();
+                releasePendingCurrency(currency);
             }
         };
 
@@ -251,7 +260,7 @@ namespace arcticwoof::currency::endlevel {
 
         gCustomPending = 0;
         for (auto const& currency : queue) {
-            auto icon = makeRowIcon(currency.sprite);
+            auto icon = makeRowIcon(currency.icon);
             if (!icon) continue;
             auto anim = CCNode::create();
             if (!anim) continue;

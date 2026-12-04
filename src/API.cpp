@@ -6,8 +6,8 @@
 using namespace geode::prelude;
 
 namespace arcticwoof::currency::internal {
-void appendCurrencyForMod(CCSprite* sprite, int value, int count, bool blending, ccColor3B color, bool shine, std::string_view ownerID) {
-    CurrencyQueue::get()->appendCurrency(sprite, value, count, blending, color, shine, ownerID);
+void appendCurrencyForMod(CCSprite* icon, CCSprite* currency, int value, int count, bool blending, ccColor3B color, bool shine, std::string_view ownerID) {
+    CurrencyQueue::get()->appendCurrency(icon, currency, value, count, blending, color, shine, ownerID);
 }
 
 void clearAllPendingCurrencyForMod(std::string_view ownerID) {

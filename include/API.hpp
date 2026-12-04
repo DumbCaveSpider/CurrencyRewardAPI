@@ -44,22 +44,23 @@ inline std::string_view callerModID() {
 
 namespace internal {
     // the ownerID param is the id of the mod doing the call, filled in by the wrappers below
-    GEODE_EVENT_EXPORT(void, appendCurrencyForMod, (cocos2d::CCSprite * sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine, std::string_view ownerID), (sprite, value, count, blending, color, shine, ownerID));
+    GEODE_EVENT_EXPORT(void, appendCurrencyForMod, (cocos2d::CCSprite * icon, cocos2d::CCSprite * currency, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine, std::string_view ownerID), (icon, currency, value, count, blending, color, shine, ownerID));
 
     GEODE_EVENT_EXPORT(void, clearAllPendingCurrencyForMod, (std::string_view ownerID), (ownerID));
 } // namespace internal
 
 /**
  * @brief Appends a currency to the pending queue for the next CurrencyRewardLayer to display.
- * @param sprite The sprite for the currency.
+ * @param icon The sprite drawn next to the counter label.
+ * @param currency The sprite that flies into the counter, can be nullptr to reuse the icon.
  * @param value The initial value of the currency.
  * @param count The count of the currency to increment.
- * @param blending Whether the currency should use blending.
+ * @param blending Whether the flying currency sprites should use additive blending. The icon is never blended.
  * @param color The color of the currency.
  * @param shine Whether the currency should have a shine effect.
  */
-inline void appendCurrency(cocos2d::CCSprite* sprite, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine) {
-    internal::appendCurrencyForMod(sprite, value, count, blending, color, shine, callerModID());
+inline void appendCurrency(cocos2d::CCSprite* icon, cocos2d::CCSprite* currency, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine) {
+    internal::appendCurrencyForMod(icon, currency, value, count, blending, color, shine, callerModID());
 }
 
 /**
