@@ -1,3 +1,7 @@
+## v1.0.2
+
+- Added iOS support
+
 ## v1.0.1
 
 - Added `CCSprite* currency` parameter to `appendCurrency` function.
