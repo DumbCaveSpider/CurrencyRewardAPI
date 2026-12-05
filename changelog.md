@@ -1,6 +1,8 @@
 ## v1.0.2
 
 - Added iOS support
+- Added Format Label setting to toggle between formatted and unformatted currency labels
+- Fixed the missing currency sprite Y velocity for the upward explosion effect
 
 ## v1.0.1
 

@@ -135,6 +135,7 @@ class $modify(CurrencyRewardLayer) {
         geode::Label* keysLabel = nullptr;
         geode::Label* shardsLabel = nullptr;
 
+
         struct PendingRow {
             geode::Label* label = nullptr;
             CCSprite* icon = nullptr;
@@ -173,7 +174,8 @@ class $modify(CurrencyRewardLayer) {
 
     static void setCounterLabel(geode::Label* label, int value) {
         if (!label) return;
-        label->setString(GameToolbox::pointsToString(value).c_str());
+        bool isFomatted = Mod::get()->getSettingValue<bool>("formatted-label");
+        label->setString(isFomatted ? GameToolbox::pointsToString(value).c_str() : numToString(value).c_str());
     }
 
     static CCRepeatForever* makeTintPulse(ccColor3B from, ccColor3B to) {
@@ -185,7 +187,8 @@ class $modify(CurrencyRewardLayer) {
 
     template <typename IconType>
     IconType* addCounterRow(geode::Label*& label, int value, ccColor3B labelColor, int tag, IconType* icon, float iconScale = 0.f) {
-        label = geode::Label::create(GameToolbox::pointsToString(value), kFont);
+        bool isFomatted = Mod::get()->getSettingValue<bool>("formatted-label");
+        label = geode::Label::create(isFomatted ? GameToolbox::pointsToString(value).c_str() : numToString(value).c_str(), kFont);
         label->setAnchorPoint(CCPoint(1.f, 1.f));
         label->setScale(kCounterLabelScale);
         label->setColor(labelColor);
@@ -288,6 +291,7 @@ class $modify(CurrencyRewardLayer) {
         object->m_position = target + CCPoint(randomOffset(10.f), 0.f);
         object->setScale(scale);
         object->setPosition(start);
+        object->setRotation(randomOffset(30.f));
 
         if (trail) {
             object->m_particleSystem = addBurstFireball(look.fireballSize, rgbaFromInts(color.r, color.g, color.b), shadeColor(color, 0.4f));
@@ -586,6 +590,7 @@ class $modify(CurrencyRewardLayer) {
             }
             object->setScale(scale);
             object->setPosition(start);
+            object->m_unkFloat2 = randomUnit() * 3.f * 4.f;
             float direction = randomUnit() > 0.5f ? 1.f : -1.f;
             object->m_unkFloat1 = randomUnit() * 5.f * direction;
             object->m_remaining = randomUnit() * spread + delayBase;

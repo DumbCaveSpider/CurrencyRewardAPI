@@ -27,5 +27,13 @@
 		"source": "https://github.com/DumbCaveSpider/CurrencyRewardAPI",
 		"homepage": "https://arcticwoof.com.au/",
 		"community": "https://discord.gg/gXcppxTNxC"
+	},
+	"settings": {
+		"formatted-label":{
+			"type": "bool",
+			"name": "Format Currency Label",
+			"default": true,
+			"description": "If true, the currency label will be formatted with commas and decimal points."
+		}
 	}
 }
