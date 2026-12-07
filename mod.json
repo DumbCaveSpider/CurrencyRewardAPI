@@ -8,7 +8,7 @@
 	},
 	"id": "arcticwoof.currency-reward-api",
 	"name": "Currency Reward API",
-	"version": "v1.0.2",
+	"version": "v1.0.3",
 	"developer": "ArcticWoof",
 	"description": "API for adding custom currencies to Currency Reward Layer",
 	"dependencies": {},

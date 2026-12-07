@@ -7,7 +7,7 @@ using namespace geode::prelude;
 static constexpr char const* kShineFrame = "shineBurst_001.png";
 
 static float randomUnit() {
-    return static_cast<float>(rand()) / 32767.f;
+    return static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
 }
 
 // one shineBurst sparkle that spins forever at `turn` degrees per second

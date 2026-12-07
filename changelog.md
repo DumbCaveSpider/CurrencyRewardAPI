@@ -1,3 +1,7 @@
+## v1.0.3
+
+- Fixed bug where the random unit breaks the currency explosion effect on Android.
+
 ## v1.0.2
 
 - Added iOS support

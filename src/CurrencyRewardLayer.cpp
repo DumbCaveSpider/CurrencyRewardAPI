@@ -34,7 +34,7 @@ static constexpr char const* kDiamondStat = "13";
 static constexpr ccColor4F kNoColor{0.f, 0.f, 0.f, 0.f};
 
 static float randomUnit() {
-    return static_cast<float>(rand()) / 32767.f;
+    return static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
 }
 
 static float randomOffset(float magnitude) {
