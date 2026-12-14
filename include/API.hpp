@@ -47,28 +47,33 @@ namespace internal {
     GEODE_EVENT_EXPORT(void, appendCurrencyForMod, (cocos2d::CCSprite * icon, cocos2d::CCSprite * currency, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine, std::string_view ownerID), (icon, currency, value, count, blending, color, shine, ownerID));
 
     GEODE_EVENT_EXPORT(void, clearAllPendingCurrencyForMod, (std::string_view ownerID), (ownerID));
+
+    GEODE_EVENT_EXPORT(void, addInfoCurrencyRow, (std::string_view id, cocos2d::CCSprite * currency, int current, int total), (id, currency, current, total));
+
+    GEODE_EVENT_EXPORT(void, updateInfoCurrencyRow, (std::string_view id, int current), (id, current));
 } // namespace internal
 
 /**
- * @brief Appends a currency to the pending queue for the next CurrencyRewardLayer to display.
- * @param icon The sprite drawn next to the counter label.
- * @param currency The sprite that flies into the counter, can be nullptr to reuse the icon.
- * @param value The initial value of the currency.
- * @param count The count of the currency to increment.
- * @param blending Whether the flying currency sprites should use additive blending. The icon is never blended.
- * @param color The color of the currency.
- * @param shine Whether the currency should have a shine effect.
+ * @brief Adds a currency row ("current/total" next to the sprite) to the level info stats.
+ * @param id Id of the row, used by updateInfoCurrencyRow. Adding again with the same id updates that row.
+ * @param currency The sprite shown as the row's icon.
+ * @param current The amount collected.
+ * @param total The amount the level awards.
+ * @note Goes on the LevelInfoLayer currently shown, or the next one set up if none is.
+ *       The vanilla rows shrink and move closer together to fit the extra rows.
  */
-inline void appendCurrency(cocos2d::CCSprite* icon, cocos2d::CCSprite* currency, int value, int count, bool blending, cocos2d::ccColor3B color, bool shine) {
-    internal::appendCurrencyForMod(icon, currency, value, count, blending, color, shine, callerModID());
+inline void addInfoCurrencyRow(std::string_view id, cocos2d::CCSprite* currency, int current, int total) {
+    internal::addInfoCurrencyRow(id, currency, current, total);
 }
 
 /**
- * @brief Clears the pending currency that the calling mod appended
- * @note Currency queued by other mods is kept, so mods can not clear each other's rewards.
+ * @brief Sets the current amount of a row added with addInfoCurrencyRow.
+ * @param id The id the row was added with.
+ * @param current The new amount collected; the total stays the same.
+ * @note Does nothing if no row has this id.
  */
-inline void clearAllPendingCurrency() {
-    internal::clearAllPendingCurrencyForMod(callerModID());
+inline void updateInfoCurrencyRow(std::string_view id, int current) {
+    internal::updateInfoCurrencyRow(id, current);
 }
 
 } // namespace arcticwoof::currency

@@ -1,4 +1,5 @@
 #include <Geode/Geode.hpp>
+#include <Geode/utils/random.hpp>
 #include <Geode/binding/CurrencySprite.hpp>
 #include "CurrencySpriteKit.hpp"
 
@@ -7,7 +8,7 @@ using namespace geode::prelude;
 static constexpr char const* kShineFrame = "shineBurst_001.png";
 
 static float randomUnit() {
-    return static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
+    return geode::utils::random::generate<float>();
 }
 
 // one shineBurst sparkle that spins forever at `turn` degrees per second

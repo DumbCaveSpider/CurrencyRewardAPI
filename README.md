@@ -33,10 +33,6 @@ To use this <co>API mod</c>, use this example on how to add your own <cg>currenc
 ```cpp
 // Cool thing is that you can use the appendCurrency function in any layer/function and will display your custom currency in the End Level Layer when EndLevelLayer::showLayer is called
 // Be sure that you call appendCurrency before EndLevelLayer::showLayer is called, otherwise your custom currency will not be displayed
-// appendCurrency(icon, currency, value, count, blending, color, shine)
-//   icon     = the sprite shown next to the counter label
-//   currency = the sprite that flies into the counter, pass nullptr to reuse the icon
-//   blending = additive blending for the flying currency sprites only, the icon is never blended
 
 #include <arcticwoof.currency-reward-api/API.hpp>
 
@@ -68,7 +64,7 @@ void showReward() {
     auto icon = CCSprite::createWithSpriteFrameName("GJ_bigMoon_noShadow_001.png");
     auto sparkle = CCSprite::createWithSpriteFrameName("GJ_moonsIcon_001.png");
     appendCurrency(icon, sparkle, 0, 100, true, ccColor3B{ 0, 255, 115 }, true);
-    auto reward = CurrencyRewardLayer::create(0, 0, 0, 0, CurrencySpriteType::Icon, 0, CurrencySpriteType::Icon, 0, cocos2d::CCPoint{}, CurrencyRewardType::Default, 0.f, 1.f);
+    auto reward = CurrencyRewardLayer::create(0, 0, 0, 0, CurrencySpriteType::Icon, 0, CurrencySpriteType::Icon, 0, CCPointZero, CurrencyRewardType::Default, 0.f, 1.f);
     if (reward) addChild(reward, 100);
 }
 ```

@@ -1,6 +1,7 @@
 #define GEODE_DEFINE_EVENT_EXPORTS
 #include "API.hpp"
 #include "CurrencyQueue.hpp"
+#include "LevelInfoStats.hpp"
 #include <Geode/Geode.hpp>
 
 using namespace geode::prelude;
@@ -12,5 +13,13 @@ void appendCurrencyForMod(CCSprite* icon, CCSprite* currency, int value, int cou
 
 void clearAllPendingCurrencyForMod(std::string_view ownerID) {
     CurrencyQueue::get()->clearAllPendingCurrency(ownerID);
+}
+
+void addInfoCurrencyRow(std::string_view id, CCSprite* currency, int current, int total) {
+    addLevelInfoCurrencyRow(id, currency, current, total);
+}
+
+void updateInfoCurrencyRow(std::string_view id, int current) {
+    updateLevelInfoCurrencyRow(id, current);
 }
 } // namespace arcticwoof::currency::internal

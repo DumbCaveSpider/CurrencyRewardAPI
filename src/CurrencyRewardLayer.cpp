@@ -4,6 +4,7 @@
 // its mostly terribly written code :(
 
 #include <Geode/Geode.hpp>
+#include <Geode/utils/random.hpp>
 #include <Geode/modify/CurrencyRewardLayer.hpp>
 #include "CurrencyQueue.hpp"
 #include "CurrencySpriteKit.hpp"
@@ -34,7 +35,33 @@ static constexpr char const* kDiamondStat = "13";
 static constexpr ccColor4F kNoColor{0.f, 0.f, 0.f, 0.f};
 
 static float randomUnit() {
-    return static_cast<float>(rand()) / static_cast<float>(RAND_MAX);
+    return geode::utils::random::generate<float>();
+}
+
+// spawn velocities, adjustable in the mod settings; defaults are vanilla
+static constexpr float kVanillaHorizontalVelocity = 5.f;
+static constexpr float kVanillaVerticalVelocity = 10.f; // (0.2 * 0 + 2.5) * 4
+
+static float horizontalVelocity() {
+    return static_cast<float>(Mod::get()->getSettingValue<double>("horizontal-velocity"));
+}
+
+// ratio to vanilla, used to scale the vanilla random launch speeds
+static float verticalVelocityScale() {
+    return static_cast<float>(Mod::get()->getSettingValue<double>("vertical-velocity")) / kVanillaVerticalVelocity;
+}
+
+static float homingSpeedMultiplier() {
+    return static_cast<float>(Mod::get()->getSettingValue<double>("homing-speed-multiplier"));
+}
+
+// per frame at 60 FPS; vanilla is 0.4 and 0.1
+static float gravityPerFrame() {
+    return static_cast<float>(Mod::get()->getSettingValue<double>("gravity"));
+}
+
+static float homingAccelerationPerFrame() {
+    return static_cast<float>(Mod::get()->getSettingValue<double>("homing-acceleration"));
 }
 
 static float randomOffset(float magnitude) {
@@ -125,8 +152,13 @@ static BurstLook orbBurstLook(int count, float time) {
     return look;
 }
 
-
 class $modify(CurrencyRewardLayer) {
+    static void onModify(auto& self) {
+        (void)self.setHookPriority("CurrencyRewardLayer::init", Priority::Replace);
+        (void)self.setHookPriority("CurrencyRewardLayer::update", Priority::Replace);
+        (void)self.setHookPriority("CurrencyRewardLayer::createObjectsFull", Priority::Replace);
+        (void)self.setHookPriority("CurrencyRewardLayer::createObjects", Priority::Replace);
+    }
     struct Fields {
         geode::Label* orbsLabel = nullptr;
         geode::Label* starsLabel = nullptr;
@@ -134,7 +166,6 @@ class $modify(CurrencyRewardLayer) {
         geode::Label* diamondsLabel = nullptr;
         geode::Label* keysLabel = nullptr;
         geode::Label* shardsLabel = nullptr;
-
 
         struct PendingRow {
             geode::Label* label = nullptr;
@@ -284,9 +315,9 @@ class $modify(CurrencyRewardLayer) {
         addChild(object, 10);
         object->m_spriteType = CurrencySpriteType::Orb;
         object->m_count = objectCount;
-        object->m_unkFloat1 = randomUnit() * 5.f * (randomUnit() > 0.5f ? 1.f : -1.f);
-        object->m_unkFloat2 = (randomUnit() * 0.2f + 2.5f) * 4.f;
-        object->m_unkFloat3 = 1.f;
+        object->m_unkFloat1 = randomUnit() * horizontalVelocity() * (randomUnit() > 0.5f ? 1.f : -1.f);
+        object->m_unkFloat2 = (randomUnit() * 0.2f + 2.5f) * 4.f * verticalVelocityScale();
+        object->m_unkFloat3 = homingSpeedMultiplier();
         object->m_remaining = randomUnit() * look.spread + delayBase;
         object->m_position = target + CCPoint(randomOffset(10.f), 0.f);
         object->setScale(scale);
@@ -590,15 +621,16 @@ class $modify(CurrencyRewardLayer) {
             }
             object->setScale(scale);
             object->setPosition(start);
-            object->m_unkFloat2 = randomUnit() * 3.f * 4.f;
+            object->m_unkFloat2 = randomUnit() * 3.f * 4.f * verticalVelocityScale();
             float direction = randomUnit() > 0.5f ? 1.f : -1.f;
-            object->m_unkFloat1 = randomUnit() * 5.f * direction;
+            object->m_unkFloat1 = randomUnit() * horizontalVelocity() * direction;
+            object->m_unkFloat3 = homingSpeedMultiplier();
             object->m_remaining = randomUnit() * spread + delayBase;
             if (kind != static_cast<int>(CurrencySpriteType::Orb))
                 object->setRotation(randomOffset(30.f));
             object->m_position = target + CCPoint(randomOffset(10.f), 0.f);
             if (sprite || single)
-                object->m_unkFloat2 = (randomUnit() * 0.2f + 2.5f) * 4.f;
+                object->m_unkFloat2 = (randomUnit() * 0.2f + 2.5f) * 4.f * verticalVelocityScale();
 
             m_objects->addObject(object);
             created->addObject(object);
@@ -611,7 +643,8 @@ class $modify(CurrencyRewardLayer) {
             }
         }
         for (int extra = count - made; extra > 0; extra--) {
-            auto object = static_cast<CurrencySprite*>(created->randomObject());
+            auto object = static_cast<CurrencySprite*>(created->objectAtIndex(
+                geode::utils::random::generate<unsigned int>(0u, created->count())));
             object->m_count++;
             if (object->getScale() < 3.f)
                 object->setScale(object->getScale() + 0.1f);
@@ -659,8 +692,8 @@ class $modify(CurrencyRewardLayer) {
         CCSize winSize = CCDirector::sharedDirector()->getWinSize();
         float ceiling = winSize.height - 6.f;
         float width = winSize.width;
-        float gravity = frames * 0.4f;
-        float acceleration = frames * 0.1f;
+        float gravity = frames * gravityPerFrame();
+        float acceleration = frames * homingAccelerationPerFrame();
         unsigned int index = 0;
         while (index < m_objects->count()) {
             auto object = static_cast<CurrencySprite*>(m_objects->objectAtIndex(index));
