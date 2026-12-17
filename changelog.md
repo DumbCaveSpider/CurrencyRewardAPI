@@ -12,7 +12,8 @@
   - Temporary currencies are cleared once a `CurrencyRewardLayer` is created, others stay queued
 - **Breaking on The LevelInfoLayer:** replaced `addInfoCurrencyRow` and `updateInfoCurrencyRow` with `arcticwoof::currency::info::addCurrencyInfo(currency, current, total)`, `updateCurrencyInfo(currency, current)` and the new `removeCurrencyInfo(currency)`, which take a `CurrencyQueue*`
 - Changed the `setHookPriority` calls to `setHookPriorityPre` since that's what the Geode's docs says in the Hook Priority lol
-- Added "Disable Custom Currency" settings in case if other mods uses the manual hooks for the vanilla currency reward layer and level info layer, which will disable the custom currency features of this API mod and fallback to vanilla behavior
+- Added "Disable Custom Currency" settings in case if other mods uses the manual hooks for the vanilla currency reward layer and level info layer (ehm ehm [Jam by Zilko](mod:zilko.jam)), which will disable the custom currency features of this API mod and fallback to vanilla behavior
+- Replaced the field members to use the vanilla ones to avoid mod incompatibility issues (ehm ehm [Jam by Zilko](mod:zilko.jam) again)
 
 ## v1.0.4
 
