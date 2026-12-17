@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <functional>
 
-#include "CurrencyQueue.hpp"
+#include "CurrencyRegistry.hpp"
 
 using namespace geode::prelude;
 
@@ -29,7 +29,7 @@ namespace arcticwoof::currency::endlevel {
     int gVanillaRows = 0;
     bool gCustomRowsShown = false;
 
-    std::vector<arcticwoof::currency::PendingCurrency> gPendingSnapshot;
+    std::vector<Ref<arcticwoof::CurrencyQueue>> gPendingSnapshot;
 
     CCNode* gStarsItem = nullptr;
     CCNode* gOrbsItem = nullptr;
@@ -173,33 +173,19 @@ namespace arcticwoof::currency::endlevel {
     }
 
     bool hasPendingCurrency() {
-        return CurrencyQueue::get()->hasPending();
-    }
-
-    void retainPendingCurrency(arcticwoof::currency::PendingCurrency const& currency) {
-        if (currency.icon) currency.icon->retain();
-        if (currency.currency && currency.currency != currency.icon) currency.currency->retain();
-    }
-
-    void releasePendingCurrency(arcticwoof::currency::PendingCurrency const& currency) {
-        if (currency.icon) currency.icon->release();
-        if (currency.currency && currency.currency != currency.icon) currency.currency->release();
+        auto const& pending = CurrencyRegistry::get()->pending();
+        return std::any_of(pending.begin(), pending.end(), [](auto const& queued) { return queued->showsOnEnd(); });
     }
 
     void clearPendingSnapshot() {
-        for (auto const& currency : gPendingSnapshot) {
-            releasePendingCurrency(currency);
-        }
         gPendingSnapshot.clear();
     }
 
-    // called before the vanilla showLayer drains the queue, holds its own sprite references
+    // called before the vanilla showLayer drains the queue, holds its own references
     void capturePendingSnapshot() {
         clearPendingSnapshot();
-        for (auto const& currency : CurrencyQueue::get()->pending()) {
-            if (!currency.icon) continue;
-            retainPendingCurrency(currency);
-            gPendingSnapshot.push_back(currency);
+        for (auto const& queued : CurrencyRegistry::get()->pending()) {
+            if (queued->showsOnEnd()) gPendingSnapshot.push_back(queued);
         }
     }
 
@@ -207,28 +193,11 @@ namespace arcticwoof::currency::endlevel {
         return !gPendingSnapshot.empty();
     }
 
-    bool sameCurrency(arcticwoof::currency::PendingCurrency const& left,
-        arcticwoof::currency::PendingCurrency const& right) {
-        return left.icon == right.icon && left.currency == right.currency &&
-               left.value == right.value && left.count == right.count;
-    }
-
-    // picks up currencies appended by hooks that ran after our snapshot was taken
+    // picks up currencies queued by hooks that ran after our snapshot was taken
     void mergeQueuedIntoSnapshot() {
-        auto const& pending = CurrencyQueue::get()->pending();
-        for (size_t i = 0; i < pending.size(); i++) {
-            auto const& queued = pending[i];
-            if (!queued.icon) continue;
-            size_t queuedBefore = 0;
-            for (size_t j = 0; j < i; j++) {
-                if (sameCurrency(pending[j], queued)) queuedBefore++;
-            }
-            size_t captured = 0;
-            for (auto const& snapshot : gPendingSnapshot) {
-                if (sameCurrency(snapshot, queued)) captured++;
-            }
-            if (captured > queuedBefore) continue;
-            retainPendingCurrency(queued);
+        for (auto const& queued : CurrencyRegistry::get()->pending()) {
+            bool captured = std::any_of(gPendingSnapshot.begin(), gPendingSnapshot.end(), [&](auto const& snapshot) { return snapshot.data() == queued.data(); });
+            if (captured || !queued->showsOnEnd()) continue;
             gPendingSnapshot.push_back(queued);
         }
     }
@@ -236,37 +205,31 @@ namespace arcticwoof::currency::endlevel {
     void showPendingRows(EndLevelLayer* layer) {
         if (!layer || gCustomRowsShown) return;
 
-        bool owned = hasSnapshotCurrency();
-        std::vector<arcticwoof::currency::PendingCurrency> queue;
-        if (owned) {
+        std::vector<Ref<arcticwoof::CurrencyQueue>> queue;
+        if (hasSnapshotCurrency()) {
             queue.swap(gPendingSnapshot);
         } else {
-            queue = CurrencyQueue::get()->pending();
-        }
-
-        auto releaseOwned = [owned, &queue]() {
-            if (!owned) return;
-            for (auto const& currency : queue) {
-                releasePendingCurrency(currency);
+            for (auto const& queued : CurrencyRegistry::get()->pending()) {
+                if (queued->showsOnEnd()) queue.push_back(queued);
             }
-        };
+        }
 
         if (queue.empty()) return;
         auto menu = findRewardColumn(layer->m_mainLayer);
         if (!menu) {
-            releaseOwned();
             return;
         }
 
         gCustomPending = 0;
         for (auto const& currency : queue) {
-            auto icon = makeRowIcon(currency.icon);
+            if (!currency || !currency->getSprite() || currency->getCount() < 1) continue;
+            auto icon = makeRowIcon(currency->getSprite());
             if (!icon) continue;
             auto anim = CCNode::create();
             if (!anim) continue;
             anim->addChild(icon);
             icon->setPosition(CCPoint{kIconX, 0.f});
-            auto label = addRewardLabel(anim, icon, currency.count, kLabelFit);
+            auto label = addRewardLabel(anim, icon, currency->getCount(), kLabelFit);
             auto item = pushRewardRow(menu, anim);
             if (!item) continue;
 
@@ -285,7 +248,6 @@ namespace arcticwoof::currency::endlevel {
                 }),
                 nullptr));
         }
-        releaseOwned();
         if (gCustomPending == 0) return;
         gCustomRowsShown = true;
     }
@@ -312,7 +274,10 @@ class $modify(EndLevelLayer) {
         gOrbsItem = nullptr;
         gDiamondsItem = nullptr;
         capturePendingSnapshot(); // grab the queue before the currency reward layer created below drains it
+        // the currency reward layer vanilla creates in here leaves out the currencies hidden on the end screen
+        CurrencyRegistry::get()->endLevelActive = true;
         EndLevelLayer::showLayer(instant);
+        CurrencyRegistry::get()->endLevelActive = false;
         mergeQueuedIntoSnapshot();
         if (auto menu = findRewardColumn(m_mainLayer)) menu->updateLayout();
         bool pending = hasSnapshotCurrency() || hasPendingCurrency();

@@ -1,3 +1,19 @@
+## v1.0.5
+
+#### Had to refactor the API to be more modular and easier to use. This will break any mods that use the previous version of the API. sowy :<. Still unsure if this is a goog way but honestly for me, its much nicer lol
+
+- **Breaking on the CurrencyRewardLayer:** replaced `appendCurrency` and `clearAllPendingCurrency` with the `arcticwoof::CurrencyQueue` class
+  - `CurrencyQueue::createWithSprite(sprite, id, temporary)` creates and queues a currency
+  - `CurrencyQueue::getID(id)` and `CurrencyQueue::getPendingIndex(index)` look up queued currencies
+  - `setValue`, `setCount`, `setBlending`, `setShine`, `setColor` and `setFlyingCurrencySprite` configure it
+  - `setPulseColor(start, end, duration)` pulses the counter label, `removeFromQueue()` dequeues a currency, `setParticle(particle)` replaces the flying currency trail
+  - `CurrencyQueue::createEmptyLayer(position)` creates a reward layer with only the queued currencies
+  - `showOnEnd(show)` hides a currency from the EndLevelLayer, keeping it queued for the next reward layer
+  - Temporary currencies are cleared once a `CurrencyRewardLayer` is created, others stay queued
+- **Breaking on The LevelInfoLayer:** replaced `addInfoCurrencyRow` and `updateInfoCurrencyRow` with `arcticwoof::currency::info::addCurrencyInfo(currency, current, total)`, `updateCurrencyInfo(currency, current)` and the new `removeCurrencyInfo(currency)`, which take a `CurrencyQueue*`
+- Changed the `setHookPriority` calls to `setHookPriorityPre` since that's what the Geode's docs says in the Hook Priority lol
+- Added "Disable Custom Currency" settings in case if other mods uses the manual hooks for the vanilla currency reward layer and level info layer, which will disable the custom currency features of this API mod and fallback to vanilla behavior
+
 ## v1.0.4
 
 - Made the CurrencyRewardLayer original functions to be in a Replace priority

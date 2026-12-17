@@ -8,7 +8,7 @@
 
 This <co>API mod</c> allows mod developers to add their own <cg>custom currency rewards</c> with ease. It handles all of the <cy>vanilla currency logic</c> like the <cj>animation</c> and the <cl>node positioning</c>.
 
-This makes adding <cg>custom currency</c> to your mod as simple as calling `appendCurrency` with your own <cg>icon</c> and <cy>currency sprite</c> and call `CurrencyRewardLayer::create` and it will handle the rest.
+This makes adding <cg>custom currency</c> to your mod as simple as calling `CurrencyQueue::createWithSprite` with your own <cg>icon</c> and <cy>currency sprite</c> and call `CurrencyRewardLayer::create` and it will handle the rest.
 
 It also handles the <cy>currency reward container</c> in the <cg>EndLevelLayer</c> for you in a nice and clean way.
 
@@ -31,46 +31,77 @@ Add the following <cy>dependency</c> to your `mod.json`:
 To use this <co>API mod</c>, use this example on how to add your own <cg>currency</c> at the <cy>end level layer</c>:
 
 ```cpp
-// Cool thing is that you can use the appendCurrency function in any layer/function and will display your custom currency in the End Level Layer when EndLevelLayer::showLayer is called
-// Be sure that you call appendCurrency before EndLevelLayer::showLayer is called, otherwise your custom currency will not be displayed
+// You can create a currency in any layer/function and it will display in the End Level Layer when EndLevelLayer::showLayer is called
+// Be sure that you create it before EndLevelLayer::showLayer is called, otherwise your custom currency will not be displayed
 
 #include <arcticwoof.currency-reward-api/API.hpp>
 
-using namespace arcticwoof::currency;
-
 class $modify(PlayLayer) {
     void levelComplete() {
-        appendCurrency(
-            CCSprite::createWithSpriteFrameName("GJ_hammerIcon_001.png"),
-            nullptr, // no separate flying sprite, the icon is reused
-            0, 100, false, ccColor3B{ 0, 255, 115 }, true);
+        // temporary = true: cleared once the reward layer has shown it
+        if (auto hammers = arcticwoof::CurrencyQueue::createWithSprite(
+                CCSprite::createWithSpriteFrameName("GJ_hammerIcon_001.png"), "hammers", true)) {
+            hammers->setValue(0);
+            hammers->setCount(100);
+            hammers->setColor(ccColor3B{ 0, 255, 115 });
+        }
         PlayLayer::levelComplete();
     }
 };
 ```
 
-Or you can <cl>manually</c> call `CurrencyRewardLayer::create` and add your own <cg>custom currency sprite</c> to the layer.
+Or you can <cl>manually</c> call `CurrencyRewardLayer::create` and add your own <cg>custom currency</c> sprite to the layer.
+Alternatively you can use `CurrencyQueue::createEmptyLayer` to create a <cy>reward layer</c> with <cg>only the queued currencies</c>. Only use this if you want to display <cg>only your custom currencies</c> and <cr>not the vanilla ones</c>. It is <co>added to the running scene for you</c>, so do not add it yourself.
 
 ```cpp
-// First append your custom currency to the list
-// Then call the CurrencyRewardLayer::create AFTER you have appended your currency, and it will handle the rest
-// If you only want to display your custom currency without the vanilla currency, you can call CurrencyRewardLayer::create and put all of the stars, diamonds, coins, and vanilla currencies as 0, and it will only display your custom currency
+// First create your custom currency, then call CurrencyRewardLayer::create AFTER it, and it will handle the rest
+// If you only want to display your custom currency, put all of the vanilla currencies as 0
 
 #include <arcticwoof.currency-reward-api/API.hpp>
 
-using namespace arcticwoof::currency;
-
 void showReward() {
-    auto icon = CCSprite::createWithSpriteFrameName("GJ_bigMoon_noShadow_001.png");
-    auto sparkle = CCSprite::createWithSpriteFrameName("GJ_moonsIcon_001.png");
-    appendCurrency(icon, sparkle, 0, 100, true, ccColor3B{ 0, 255, 115 }, true);
-    auto reward = CurrencyRewardLayer::create(0, 0, 0, 0, CurrencySpriteType::Icon, 0, CurrencySpriteType::Icon, 0, CCPointZero, CurrencyRewardType::Default, 0.f, 1.f);
-    if (reward) addChild(reward, 100);
+    auto moons = arcticwoof::CurrencyQueue::createWithSprite(
+        CCSprite::createWithSpriteFrameName("GJ_bigMoon_noShadow_001.png"), "moons", true);
+    if (moons) {
+        moons->setCount(100);
+        moons->setBlending(true);
+        moons->setFlyingCurrencySprite(CCSprite::createWithSpriteFrameName("GJ_moonsIcon_001.png"));
+    }
+    // already added to the running scene, no addChild needed
+    arcticwoof::CurrencyQueue::createEmptyLayer(CCDirector::sharedDirector()->getWinSize() / 2.f);
 }
 ```
 
-### <cr>Clear Pending Custom Currencies</c>
-You can clear the <cg>pending custom currencies</c> your mod has appended by calling `clearAllPendingCurrency()`. This only removes the currency <cg>your mod</c> queued, so currency appended by other mods is left alone and mods can not clear each other's rewards.
+### <cr>CurrencyQueue Class</c>
+
+| Function | Description |
+| --- | --- |
+| `static createWithSprite(sprite, id, temporary)` | <cg>Creates and queues</c> a currency. Reusing an id <co>replaces</c> the queued one. `temporary` currencies are <cr>cleared</c> once `CurrencyRewardLayer::create` is called; others <cg>stay queued</c>. |
+| `static getID(id)` | The <cg>queued currency</c> with that <cy>id</c>, or `nullptr` |
+| `static getPendingIndex(index)` | The <cg>queued currency</c> at that <cy>index</c>, or `nullptr` |
+| `static createEmptyLayer(position)` | Creates a `CurrencyRewardLayer` showing <cg>only the queued currencies</c>, bursting from <cy>position</c> (default `CCPointZero`), and <co>adds it to the running scene</c> |
+| `setValue(value)` | How much the player <cy>already has</c> |
+| `setCount(count)` | How much the reward <cg>adds</c> |
+| `setBlending(blend)` | <cc>Blending</c> on the <cy>flying currency</c> |
+| `setShine(shine)` | <cj>Shine effect</c> on the <cy>flying currency</c> |
+| `setColor(color)` | <cp>Tint</c> of the <cy>counter label</c> |
+| `setPulseColor(start, end, duration)` | <cy>Counter label</c> <cp>pulses between two colors</c> forever (`duration` per tint step, <cg>vanilla is 0.3</c>; <cr>0 turns it off</c>) |
+| `setFlyingCurrencySprite(sprite)` | <cy>Sprite</c> that <cl>flies into the counter</c> (defaults to the created sprite) |
+| `setParticle(particle)` | <cj>Particle trail</c> behind each <cy>flying currency</c>, replacing the default fireball. Used as a <co>template</c> (each sprite gets a copy), so <cr>do not add it to a node</c> |
+| `showOnEnd(show)` | Whether the currency <cg>shows on the EndLevelLayer</c> (default <cg>true</c>). When <cr>false</c> it <co>stays queued</c> through the end screen and shows on the next other reward layer |
+| `getCurrencyID()` | The currency's <cy>id</c> |
+| `removeFromQueue()` | <cr>Takes the currency out of the queue</c>. Do not use the pointer afterwards unless you <co>retained</c> it |
+
+### <cr>Level Info Rows</c>
+
+Show a <cg>currency</c> as a <cy>"current/total"</c> row in the <cy>LevelInfoLayer</c> stats. The functions are in `arcticwoof::currency::info` and the currency's <cy>id</c> identifies its <cl>row</c>.
+
+```cpp
+auto gems = arcticwoof::CurrencyQueue::createWithSprite(CCSprite::create("gem.png"_spr), "gems", false);
+arcticwoof::currency::info::addCurrencyInfo(gems, 3, 10);  // shows 3/10
+arcticwoof::currency::info::updateCurrencyInfo(gems, 5);   // now 5/10
+arcticwoof::currency::info::removeCurrencyInfo(gems);      // row removed
+```
 
 ---
 

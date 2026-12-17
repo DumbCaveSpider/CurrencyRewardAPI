@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
 
+#include <algorithm>
 #include <vector>
 
 #include "LevelInfoStats.hpp"
@@ -46,7 +47,7 @@ class $modify(CRLevelInfoLayer, LevelInfoLayer) {
     };
 
     static void onModify(auto& self) {
-        (void)self.setHookPriority("LevelInfoLayer::setupLevelInfo", Priority::Replace);
+        (void)self.setHookPriorityPre("LevelInfoLayer::setupLevelInfo", Priority::Replace);
     }
 
     static CCLabelBMFont* makeStatLabel() { // wouldve used geode::Label but likely might cause other mod incompatibility issues
@@ -165,8 +166,28 @@ class $modify(CRLevelInfoLayer, LevelInfoLayer) {
         return true;
     }
 
+    // returns false when no row has this id
+    bool removeCurrencyRow(std::string_view id) {
+        if (id.empty()) return false;
+        auto& rows = m_fields->m_rows;
+        auto it = std::find_if(rows.begin(), rows.end(), [id](StatRow const& row) { return row.id == id; });
+        if (it == rows.end()) return false;
+        if (m_icons) {
+            m_icons->removeObject(it->icon, false);
+            m_icons->removeObject(it->label, false);
+        }
+        it->icon->removeFromParent();
+        it->label->removeFromParent();
+        rows.erase(it);
+        layoutRows();
+        return true;
+    }
+
     // vanilla LevelInfoLayer::setupLevelInfo, with the stats laid out as rows
     void setupLevelInfo() {
+        if (Mod::get()->getSettingValue<bool>("disable-custom-currency")) {
+            return LevelInfoLayer::setupLevelInfo();
+        }
         m_icons = CCArray::create();
         m_icons->retain();
         auto winSize = CCDirector::sharedDirector()->getWinSize();
@@ -307,4 +328,11 @@ void updateLevelInfoCurrencyRow(std::string_view id, int current) {
     }
     // not on a layer yet: update the queued row instead
     if (auto pending = findPending(id)) pending->current = current;
+}
+
+void removeLevelInfoCurrencyRow(std::string_view id) {
+    if (auto layer = s_current.lock()) {
+        static_cast<CRLevelInfoLayer*>(layer.data())->removeCurrencyRow(id);
+    }
+    std::erase_if(s_pendingRows, [id](PendingRow const& row) { return row.id == id; });
 }

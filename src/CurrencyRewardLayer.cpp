@@ -6,41 +6,31 @@
 #include <Geode/Geode.hpp>
 #include <Geode/utils/random.hpp>
 #include <Geode/modify/CurrencyRewardLayer.hpp>
-#include "CurrencyQueue.hpp"
+#include "CurrencyRegistry.hpp"
 #include "CurrencySpriteKit.hpp"
+#include <algorithm>
 #include <vector>
 
 using namespace geode::prelude;
 
 static constexpr int kMaxObjects = 60;
 static constexpr int kMaxFireballs = 20;
-static constexpr float kCounterRowHeight = 30.f;
-static constexpr float kCounterIconOffsetX = 15.f;
-static constexpr float kCounterIconScale = 0.65f;
-static constexpr float kCounterLabelScale = 0.6f;
-static constexpr float kCounterFitSize = 28.f;
-
-static constexpr char const* kGameSheet = "GJ_GameSheet03.png";
-static constexpr char const* kFont = "bigFont.fnt";
-static constexpr char const* kKeyEffect = "keyEffect.plist";
-static constexpr char const* kFireballEffect = "fireballEffect.plist";
-static constexpr char const* kExplodeEffect = "explodeEffect.plist";
-
-// GameStatsManager stat keys
-static constexpr char const* kOrbStat = "14";
-static constexpr char const* kStarStat = "6";
-static constexpr char const* kMoonStat = "28";
-static constexpr char const* kDiamondStat = "13";
+static constexpr float kRowHeight = 30.f;
+static constexpr float kCustomIconFitSize = 28.f;
 
 static constexpr ccColor4F kNoColor{0.f, 0.f, 0.f, 0.f};
 
+// replaces vanilla's rand() / 32767.f, which breaks on Android
 static float randomUnit() {
     return geode::utils::random::generate<float>();
 }
 
-// spawn velocities, adjustable in the mod settings; defaults are vanilla
-static constexpr float kVanillaHorizontalVelocity = 5.f;
-static constexpr float kVanillaVerticalVelocity = 10.f; // (0.2 * 0 + 2.5) * 4
+static float randomOffset(float magnitude) {
+    return (randomUnit() * 2.f - 1.f) * magnitude;
+}
+
+// mod settings; the defaults are vanilla
+static constexpr float kVanillaVerticalVelocity = 10.f;  // (0.2 * 0 + 2.5) * 4
 
 static float horizontalVelocity() {
     return static_cast<float>(Mod::get()->getSettingValue<double>("horizontal-velocity"));
@@ -55,7 +45,6 @@ static float homingSpeedMultiplier() {
     return static_cast<float>(Mod::get()->getSettingValue<double>("homing-speed-multiplier"));
 }
 
-// per frame at 60 FPS; vanilla is 0.4 and 0.1
 static float gravityPerFrame() {
     return static_cast<float>(Mod::get()->getSettingValue<double>("gravity"));
 }
@@ -64,218 +53,122 @@ static float homingAccelerationPerFrame() {
     return static_cast<float>(Mod::get()->getSettingValue<double>("homing-acceleration"));
 }
 
-static float randomOffset(float magnitude) {
-    return (randomUnit() * 2.f - 1.f) * magnitude;
+static std::string counterText(int value) {
+    if (Mod::get()->getSettingValue<bool>("formatted-label")) return GameToolbox::pointsToString(value);
+    return numToString(value);
 }
 
-static ccColor4F rgbaFromInts(int r, int g, int b) {
+static ccColor4F rgba(int r, int g, int b) {
     return ccColor4F{static_cast<float>(r) / 255.f, static_cast<float>(g) / 255.f, static_cast<float>(b) / 255.f, 1.f};
 }
 
 static ccColor4F shadeColor(ccColor3B color, float factor) {
-    return rgbaFromInts(static_cast<int>(static_cast<float>(color.r) * factor),
+    return rgba(static_cast<int>(static_cast<float>(color.r) * factor),
         static_cast<int>(static_cast<float>(color.g) * factor),
         static_cast<int>(static_cast<float>(color.b) * factor));
 }
 
-struct TrailLook {
-    ccColor3B start;
-    ccColor3B end;
-    float scale;
-};
-
-static TrailLook trailLookFor(CurrencySpriteType type) {
-    switch (type) {
-        case CurrencySpriteType::FireShard:
-            return {{255, 255, 0}, {255, 150, 0}, 0.8f};
-        case CurrencySpriteType::IceShard:
-            return {{100, 255, 255}, {0, 200, 255}, 0.8f};
-        case CurrencySpriteType::PoisonShard:
-            return {{200, 255, 0}, {0, 255, 0}, 0.8f};
-        case CurrencySpriteType::ShadowShard:
-            return {{255, 0, 255}, {150, 0, 255}, 0.8f};
-        case CurrencySpriteType::LavaShard:
-            return {{255, 150, 0}, {255, 0, 0}, 0.8f};
-        case CurrencySpriteType::DemonKey:
-            return {{255, 255, 255}, {0, 0, 0}, 1.f};
-        case CurrencySpriteType::GoldKey:
-            return {{255, 200, 0}, {0, 0, 0}, 1.f};
-        default:
-            return {{255, 255, 255}, {255, 255, 255}, 0.8f};
-    }
+static CCRepeatForever* makeTintPulse(ccColor3B from, ccColor3B to, float duration = 0.3f) {
+    return CCRepeatForever::create(CCSequence::create(
+        CCTintTo::create(duration, from.r, from.g, from.b),
+        CCTintTo::create(duration, to.r, to.g, to.b),
+        nullptr));
 }
 
-struct PayoutTuning {
-    int above;
-    float spread;  // negative keeps the default
-    float scale;
-};
+// the sparkle on a counter icon
+static void addCounterSparkle(CCNode* parent, CCNode* icon, ccColor4F start, ccColor4F end) {
+    auto particles = CCParticleSystemQuad::create("keyEffect.plist", false);
+    if (!particles) return;
+    particles->setTotalParticles(8);
+    particles->setStartColor(start);
+    particles->setEndColor(end);
+    particles->setStartColorVar(kNoColor);
+    particles->setEndColorVar(kNoColor);
+    particles->setLife(1.f);
+    particles->setLifeVar(0.2f);
+    particles->setPosVar(CCPoint(12.f, 10.f));
+    parent->addChild(particles, 100);
+    particles->setPosition(icon->getPosition());
+    particles->setPositionType(kCCPositionTypeGrouped);
+    particles->resetSystem();
+}
 
-static constexpr PayoutTuning kOrbTuning[] = {
-    {400, 0.9f, 0.8f},
-    {300, 0.8f, 0.8f},
-    {200, 0.7f, 0.8f},
-    {100, 0.6f, 0.9f},
-    {50, 0.5f, 0.9f},
-    {30, 0.4f, 0.95f},
-    {20, -1.f, 0.95f},
-};
+// the fireball trailing a flying object until it arrives
+static CCParticleSystemQuad* createFireball(float fireballSize, ccColor4F const& startColor, ccColor4F const& endColor) {
+    auto fireball = CCParticleSystemQuad::create("fireballEffect.plist", false);
+    if (!fireball) return nullptr;
+    fireball->setTotalParticles(40);
+    fireball->setStartSize(fireball->getStartSize() * fireballSize);
+    fireball->setEndSize(fireball->getEndSize() * 0.1f);
+    fireball->setStartSizeVar(0.f);
+    fireball->setEndSizeVar(0.f);
+    fireball->setStartColor(startColor);
+    fireball->setEndColor(endColor);
+    fireball->setStartColorVar(kNoColor);
+    fireball->setEndColorVar(kNoColor);
+    fireball->setLife(randomUnit() * 0.2f + 0.2f);
+    fireball->setLifeVar(0.f);
+    fireball->setPositionType(kCCPositionTypeFree);
+    fireball->setAutoRemoveOnFinish(false);
+    return fireball;
+}
 
-struct BurstLook {
-    float scale = 1.f;
-    float fireballSize = 0.7f;
-    ccColor4F startColor;
-    ccColor4F endColor;
-    float base = 0.f;
-    float spread = 0.f;
-};
-
-static BurstLook orbBurstLook(int count, float time) {
-    BurstLook look;
-    look.base = time;
-    look.spread = time * 0.3f;
-    if (count < 10) {
-        look.spread = 0.2f;
-        look.base = 0.8f;
+// a new particle system with the settings of a CurrencyQueue's template particle, so every flying sprite gets its own trail
+static CCParticleSystemQuad* copyParticle(CCParticleSystemQuad* source) {
+    if (!source) return nullptr;
+    auto copy = CCParticleSystemQuad::createWithTotalParticles(source->getTotalParticles(), false);
+    if (!copy) return nullptr;
+    copy->setTexture(source->getTexture());
+    copy->setBlendFunc(source->getBlendFunc());
+    copy->setOpacityModifyRGB(source->getOpacityModifyRGB());
+    copy->setDuration(source->getDuration());
+    copy->setPosVar(source->getPosVar());
+    copy->setLife(source->getLife());
+    copy->setLifeVar(source->getLifeVar());
+    copy->setAngle(source->getAngle());
+    copy->setAngleVar(source->getAngleVar());
+    copy->setStartSize(source->getStartSize());
+    copy->setStartSizeVar(source->getStartSizeVar());
+    copy->setEndSize(source->getEndSize());
+    copy->setEndSizeVar(source->getEndSizeVar());
+    copy->setStartColor(source->getStartColor());
+    copy->setStartColorVar(source->getStartColorVar());
+    copy->setEndColor(source->getEndColor());
+    copy->setEndColorVar(source->getEndColorVar());
+    copy->setStartSpin(source->getStartSpin());
+    copy->setStartSpinVar(source->getStartSpinVar());
+    copy->setEndSpin(source->getEndSpin());
+    copy->setEndSpinVar(source->getEndSpinVar());
+    copy->setEmissionRate(source->getEmissionRate());
+    copy->setEmitterMode(source->getEmitterMode());
+    if (source->getEmitterMode() == kCCParticleModeGravity) {
+        copy->setGravity(source->getGravity());
+        copy->setSpeed(source->getSpeed());
+        copy->setSpeedVar(source->getSpeedVar());
+        copy->setTangentialAccel(source->getTangentialAccel());
+        copy->setTangentialAccelVar(source->getTangentialAccelVar());
+        copy->setRadialAccel(source->getRadialAccel());
+        copy->setRadialAccelVar(source->getRadialAccelVar());
+        copy->setRotationIsDir(source->getRotationIsDir());
     } else {
-        for (auto const& tuning : kOrbTuning) {
-            if (count > tuning.above) {
-                if (tuning.spread >= 0.f)
-                    look.spread = tuning.spread;
-                look.scale = tuning.scale;
-                break;
-            }
-        }
+        copy->setStartRadius(source->getStartRadius());
+        copy->setStartRadiusVar(source->getStartRadiusVar());
+        copy->setEndRadius(source->getEndRadius());
+        copy->setEndRadiusVar(source->getEndRadiusVar());
+        copy->setRotatePerSecond(source->getRotatePerSecond());
+        copy->setRotatePerSecondVar(source->getRotatePerSecondVar());
     }
-    look.startColor = rgbaFromInts(0, 200, 255);
-    look.endColor = rgbaFromInts(0, 50, 255);
-    return look;
+    copy->setScale(source->getScale());
+    copy->setPositionType(kCCPositionTypeFree);
+    copy->setAutoRemoveOnFinish(false);
+    return copy;
 }
 
-class $modify(CurrencyRewardLayer) {
-    static void onModify(auto& self) {
-        (void)self.setHookPriority("CurrencyRewardLayer::init", Priority::Replace);
-        (void)self.setHookPriority("CurrencyRewardLayer::update", Priority::Replace);
-        (void)self.setHookPriority("CurrencyRewardLayer::createObjectsFull", Priority::Replace);
-        (void)self.setHookPriority("CurrencyRewardLayer::createObjects", Priority::Replace);
-    }
-    struct Fields {
-        geode::Label* orbsLabel = nullptr;
-        geode::Label* starsLabel = nullptr;
-        geode::Label* moonsLabel = nullptr;
-        geode::Label* diamondsLabel = nullptr;
-        geode::Label* keysLabel = nullptr;
-        geode::Label* shardsLabel = nullptr;
-
-        struct PendingRow {
-            geode::Label* label = nullptr;
-            CCSprite* icon = nullptr;
-            std::vector<CurrencySprite*> objects;
-            int total = 0;
-            int shown = 0;
-            int remaining = 0;
-        };
-        std::vector<PendingRow> pendingRows;
-
-        ccColor3B customColor{255, 255, 255};
-    };
-
-    static CurrencyRewardLayer* create(int orbs, int stars, int moons, int diamonds, CurrencySpriteType demonKey, int keyCount, CurrencySpriteType shardType, int shardsCount, CCPoint position, CurrencyRewardType rewardType, float yOffset, float time) {
-        return CurrencyRewardLayer::create(orbs, stars, moons, diamonds, demonKey, keyCount, shardType, shardsCount, position, rewardType, yOffset, time);
-    }
-
-    static void addCounterSparkle(CCNode* icon, ccColor4F start, ccColor4F end) {
-        if (!icon) return;
-        CCNode* parent = icon->getParent();
-        if (!parent) return;
-        auto particles = CCParticleSystemQuad::create(kKeyEffect, false);
-        particles->setTotalParticles(8);
-        particles->setStartColor(start);
-        particles->setEndColor(end);
-        particles->setStartColorVar(kNoColor);
-        particles->setEndColorVar(kNoColor);
-        particles->setLife(1.f);
-        particles->setLifeVar(0.2f);
-        particles->setPosVar(CCPoint(12.f, 10.f));
-        parent->addChild(particles, 100);
-        particles->setPosition(icon->getPosition());
-        particles->setPositionType(kCCPositionTypeGrouped);
-        particles->resetSystem();
-    }
-
-    static void setCounterLabel(geode::Label* label, int value) {
-        if (!label) return;
-        bool isFomatted = Mod::get()->getSettingValue<bool>("formatted-label");
-        label->setString(isFomatted ? GameToolbox::pointsToString(value).c_str() : numToString(value).c_str());
-    }
-
-    static CCRepeatForever* makeTintPulse(ccColor3B from, ccColor3B to) {
-        return CCRepeatForever::create(CCSequence::create(
-            CCTintTo::create(0.3f, from.r, from.g, from.b),
-            CCTintTo::create(0.3f, to.r, to.g, to.b),
-            nullptr));
-    }
-
-    template <typename IconType>
-    IconType* addCounterRow(geode::Label*& label, int value, ccColor3B labelColor, int tag, IconType* icon, float iconScale = 0.f) {
-        bool isFomatted = Mod::get()->getSettingValue<bool>("formatted-label");
-        label = geode::Label::create(isFomatted ? GameToolbox::pointsToString(value).c_str() : numToString(value).c_str(), kFont);
-        label->setAnchorPoint(CCPoint(1.f, 1.f));
-        label->setScale(kCounterLabelScale);
-        label->setColor(labelColor);
-        label->setPosition(CCPoint(0.f, static_cast<float>(m_rewardCount) * -kCounterRowHeight));
-        if (tag >= 0)
-            label->setTag(tag);
-        m_mainNode->addChild(label, 10);
-
-        if (iconScale > 0.f)
-            icon->setScale(iconScale);
-        CCSize labelSize = label->getScaledContentSize();
-        icon->setPosition(label->getPosition() + CCPoint(kCounterIconOffsetX, -0.5f - labelSize.height * 0.5f));
-        m_mainNode->addChild(icon, 3);
-
-        m_rewardCount++;
-        return icon;
-    }
-
-    CCPoint counterIconPosition(CCNode* icon) {
-        return this->convertToNodeSpace(icon->convertToWorldSpaceAR(CCPointZero));
-    }
-
-    void addToCounter(geode::Label* label, int& total, CCSprite* icon, int count) {
-        if (!label) return;
-        total += count;
-        pulseSprite(icon);
-        setCounterLabel(label, total);
-    }
-
-    CCParticleSystemQuad* addBurstFireball(float fireballSize, ccColor4F const& startColor, ccColor4F const& endColor) {
-        auto fireball = CCParticleSystemQuad::create(kFireballEffect, false);
-        if (!fireball)
-            return nullptr;
-        fireball->setTotalParticles(40);
-        fireball->setStartSize(fireball->getStartSize() * fireballSize);
-        fireball->setEndSize(fireball->getEndSize() * 0.1f);
-        fireball->setStartSizeVar(0.f);
-        fireball->setEndSizeVar(0.f);
-        fireball->setStartColor(startColor);
-        fireball->setEndColor(endColor);
-        fireball->setStartColorVar(kNoColor);
-        fireball->setEndColorVar(kNoColor);
-        fireball->setLife(randomUnit() * 0.2f + 0.2f);
-        fireball->setLifeVar(0.f);
-        fireball->setPositionType(kCCPositionTypeFree);
-        fireball->setAutoRemoveOnFinish(false);
-        addChild(fireball, -1);
-        return fireball;
-    }
-
-    void addExplodeWave(CCPoint position, ccColor4F const& startColor, ccColor4F const& endColor, ccColor3B waveColor) {
-        auto burst = CCParticleSystemQuad::create(kExplodeEffect, false);
-        if (!burst)
-            return;
+// the burst particles and circle wave where the objects come out
+static void addExplodeWave(CCNode* parent, CCPoint position, ccColor4F const& startColor, ccColor4F const& endColor, ccColor3B waveColor) {
+    if (auto burst = CCParticleSystemQuad::create("explodeEffect.plist", false)) {
         burst->setPositionType(kCCPositionTypeGrouped);
-        addChild(burst, 99);
+        parent->addChild(burst, 99);
         burst->setPosition(position);
         burst->setAutoRemoveOnFinish(true);
         burst->setStartColor(startColor);
@@ -286,266 +179,245 @@ class $modify(CurrencyRewardLayer) {
         burst->setStartSize(burst->getStartSize() * 0.5f);
         burst->setEndSize(burst->getEndSize() * 0.1f);
         burst->resetSystem();
-        auto wave = CCCircleWave::create(10.f, 110.f, 0.3f, false, true);
-        wave->m_color = waveColor;
-        wave->setPosition(position);
-        addChild(wave, 9);
+    }
+    auto wave = CCCircleWave::create(10.f, 110.f, 0.3f, false, true);
+    wave->m_color = waveColor;
+    wave->setPosition(position);
+    parent->addChild(wave, 9);
+}
+
+class $modify(CRCurrencyRewardLayer, CurrencyRewardLayer) {
+    // a counter row for a currency queued through arcticwoof::CurrencyQueue
+    struct CustomRow {
+        Ref<arcticwoof::CurrencyQueue> currency;
+        CCLabelBMFont* label = nullptr;
+        CCSprite* icon = nullptr;
+        CCPoint position;  // where its objects fly to
+        int shown = 0;
+    };
+
+    struct Fields {
+        std::vector<CustomRow> customRows;
+        std::vector<std::pair<CurrencySprite*, size_t>> customObjects;  // flying object -> index in customRows
+    };
+
+    static void onModify(auto& self) {
+        (void)self.setHookPriorityPre("CurrencyRewardLayer::init", Priority::Replace);
+        (void)self.setHookPriorityPre("CurrencyRewardLayer::update", Priority::Replace);
+        (void)self.setHookPriorityPre("CurrencyRewardLayer::createObjectsFull", Priority::Replace);
+        (void)self.setHookPriorityPre("CurrencyRewardLayer::pulseSprite", Priority::Replace);
     }
 
-    CurrencySprite* addPendingObject(CCSprite* source, CCPoint origin, CCPoint target, BurstLook const& look, float scale, int objectCount, ccColor3B color, bool trail, bool shine, bool blending) {
-        if (!source || !source->getTexture())
-            return nullptr;
-
-        auto object = arcticwoof::currency::createSprite(source, color, shine);
-        if (!object) return nullptr;
-
-        float delayBase = m_time * 0.1f + look.base;
-
-        CCPoint start = origin + CCPoint(randomOffset(10.f), randomOffset(10.f));
-        if (auto burst = object->m_burstSprite) {
-            if (blending)
-                burst->setBlendFunc(ccBlendFunc{GL_SRC_ALPHA, GL_ONE});
-            addChild(burst, -10);
-            burst->setPosition(start);
-            object->addFollower(burst);
-            object->m_propagateScaleChanges = false;
-            //arcticwoof::currency::addSpawnFlash(this, burst, start);
-        }
-
-        addChild(object, 10);
-        object->m_spriteType = CurrencySpriteType::Orb;
-        object->m_count = objectCount;
-        object->m_unkFloat1 = randomUnit() * horizontalVelocity() * (randomUnit() > 0.5f ? 1.f : -1.f);
-        object->m_unkFloat2 = (randomUnit() * 0.2f + 2.5f) * 4.f * verticalVelocityScale();
-        object->m_unkFloat3 = homingSpeedMultiplier();
-        object->m_remaining = randomUnit() * look.spread + delayBase;
-        object->m_position = target + CCPoint(randomOffset(10.f), 0.f);
-        object->setScale(scale);
-        object->setPosition(start);
-        object->setRotation(randomOffset(30.f));
-
-        if (trail) {
-            object->m_particleSystem = addBurstFireball(look.fireballSize, rgbaFromInts(color.r, color.g, color.b), shadeColor(color, 0.4f));
-            if (object->m_particleSystem) {
-                object->m_particleSystem->setPosition(start);
-            }
-        }
-
-        m_objects->addObject(object);
-        return object;
+    // a counter label in the next row; returns its scaled size
+    CCSize addCounterLabel(CCLabelBMFont*& label, int value, ccColor3B color, int tag) {
+        label = CCLabelBMFont::create(counterText(value).c_str(), "bigFont.fnt");
+        m_mainNode->addChild(label, 10);
+        label->setAnchorPoint(CCPoint(1.f, 1.f));
+        label->setScale(0.6f);
+        label->setColor(color);
+        label->setPosition(CCPoint(0.f, static_cast<float>(m_rewardCount * -30)));
+        if (tag >= 0) label->setTag(tag);
+        CCSize size = label->getContentSize();
+        size.width *= label->getScale();
+        size.height *= label->getScale();
+        return size;
     }
 
-    void addPendingCurrencyRows(CCPoint origin) {
-        auto const& pending = CurrencyQueue::get()->pending();
-        if (pending.empty())
-            return;
-        for (auto const& currency : pending) {
-            if (!currency.icon)
-                continue;
-            geode::Label* label = nullptr;
-            CCSize sourceSize = currency.icon->getContentSize();
-            float longestSide = sourceSize.width > sourceSize.height ? sourceSize.width : sourceSize.height;
-            float fit = longestSide > 0.f ? kCounterFitSize / longestSide : 1.f;
-            CCSprite* icon = addCounterRow(label, currency.value, currency.color, -1, currency.icon, fit);
-            if (!icon || !label)
-                continue;
+    // puts the icon next to its label; returns where the objects fly to
+    CCPoint placeCounterIcon(CCNode* icon, CCLabelBMFont* label, CCSize size) {
+        icon->setPosition(label->getPosition() + CCPoint(15.f, -0.5f - size.height * 0.5f));
+        return m_mainNode->convertToWorldSpace(icon->getPosition());
+    }
 
-            m_fields->customColor = currency.color;
+    void addCustomRows() {
+        auto const& pending = CurrencyRegistry::get()->pending();
+        for (auto const& queued : pending) {
+            arcticwoof::CurrencyQueue* currency = queued;
+            if (!currency || !currency->getSprite() || currency->getCount() < 1) continue;
+            // hidden on the end screen: stays queued for the next reward layer
+            if (!CurrencyRegistry::get()->showsNow(currency)) continue;
+            auto icon = currency->getSprite();
+            // the same sprite can only be on one layer at a time
+            if (icon->getParent()) icon->removeFromParent();
 
-            Fields::PendingRow row;
-            row.label = label;
+            CustomRow row;
+            row.currency = currency;
+            row.shown = currency->getValue();
+            CCSize size = addCounterLabel(row.label, row.shown, currency->getColor(), -1);
+            m_rewardCount++;
+            CCSize iconSize = icon->getContentSize();
+            float longestSide = std::max(iconSize.width, iconSize.height);
+            icon->setScale(longestSide > 0.f ? kCustomIconFitSize / longestSide : 1.f);
+            m_mainNode->addChild(icon, 3);
             row.icon = icon;
-            row.total = currency.value + currency.count;
-            row.shown = currency.value;
-
-            // the flying sprites use their own sprite, blending is only ever applied to them
-            CCSprite* source = currency.currency ? currency.currency : currency.icon;
-            BurstLook look = orbBurstLook(currency.count, m_time);
-
-            int sprites = currency.count < kMaxObjects ? currency.count : kMaxObjects;
-            if (sprites < 1)
-                sprites = 1;
-
-            std::vector<int> counts(sprites, 1);
-            std::vector<float> scales(sprites, look.scale);
-            for (int extra = currency.count - sprites; extra > 0; extra--) {
-                int pick = static_cast<int>(randomUnit() * sprites);
-                if (pick >= sprites)
-                    pick = sprites - 1;
-                counts[pick]++;
-                if (scales[pick] < 3.f)
-                    scales[pick] += 0.1f;
-            }
-
-            CCPoint target = counterIconPosition(icon);
-            int trails = 0;
-            for (int i = 0; i < sprites; i++) {
-                auto object = addPendingObject(source, origin, target, look, scales[i], counts[i], currency.color, trails < kMaxFireballs, currency.shine, currency.blending);
-                if (!object)
-                    continue;
-                trails++;
-                row.objects.push_back(object);
-            }
-            row.remaining = static_cast<int>(row.objects.size());
-            m_fields->pendingRows.push_back(row);
+            row.position = placeCounterIcon(icon, row.label, size);
+            if (currency->hasPulse())
+                row.label->runAction(makeTintPulse(currency->getPulseStart(), currency->getPulseEnd(), currency->getPulseDuration()));
+            m_fields->customRows.push_back(row);
         }
-        CurrencyQueue::get()->clear();
+        // the rows hold their own references, the temporary currencies shown here are done with
+        for (auto const& row : m_fields->customRows) {
+            if (row.currency->isTemporary()) CurrencyRegistry::get()->remove(row.currency);
+        }
     }
 
-    bool settlePendingObject(CurrencySprite* object) {
-        auto& rows = m_fields->pendingRows;
-        for (size_t i = 0; i < rows.size(); i++) {
-            if (!rows[i].objects.empty()) {
-                auto& row = rows[i];
-                int slot = -1;
-                for (size_t j = 0; j < row.objects.size(); j++) {
-                    if (row.objects[j] == object) {
-                        slot = static_cast<int>(j);
-                        break;
-                    }
-                }
-                if (slot < 0)
-                    continue;
-
-                row.objects[slot] = nullptr;
-
-                row.shown += object->m_count;
-                if (row.shown > row.total)
-                    row.shown = row.total;
-                if (row.label) {
-                    pulseSprite(row.icon);
-                    setCounterLabel(row.label, row.shown);
-                }
-                if (row.remaining > 0)
-                    row.remaining--;
-                if (row.remaining <= 0) {
-                    rows.erase(rows.begin() + i);
-                }
-                return true;
-            }
-        }
-        return false;
-    }
-
-    void flushPendingRows() {
-        for (auto const& row : m_fields->pendingRows) {
-            if (row.label)
-                setCounterLabel(row.label, row.total);
-        }
-        m_fields->pendingRows.clear();
-    }
-
+    // one counter row per currency gained, stacked down from the top right, then the objects themselves
     bool init(int orbs, int stars, int moons, int diamonds, CurrencySpriteType demonKey, int keyCount, CurrencySpriteType shardType, int shardsCount, CCPoint position, CurrencyRewardType rewardType, float yOffset, float time) {
-        if (!CCLayer::init())
-            return false;
+        if (!CCLayer::init()) return false;
+        if (Mod::get()->getSettingValue<bool>("disable-custom-currency")) {
+            return CurrencyRewardLayer::init(orbs, stars, moons, diamonds, demonKey, keyCount, shardType, shardsCount, position, rewardType, yOffset, time);
+        }
         m_rewardType = rewardType;
         m_time = time;
-
-        int keyKind = static_cast<int>(demonKey);
-        int shardKind = static_cast<int>(shardType);
-        if (keyKind != 0 && keyKind == shardKind) {
+        int keyType = static_cast<int>(demonKey);
+        int secondType = static_cast<int>(shardType);
+        if (keyType != 0 && keyType == secondType) {
             keyCount += shardsCount;
-            shardKind = 0;
+            secondType = 0;
         }
-
         CCSize winSize = CCDirector::sharedDirector()->getWinSize();
-        auto texture = CCTextureCache::sharedTextureCache()->addImage(kGameSheet, false);
+        auto texture = CCTextureCache::sharedTextureCache()->addImage("GJ_GameSheet03.png", false);
         m_orbBatchNode = CCSpriteBatchNode::createWithTexture(texture);
         m_orbBatchNode->setBlendFunc(ccBlendFunc{GL_SRC_ALPHA, GL_ONE});
         addChild(m_orbBatchNode, 1);
         m_currencyBatchNode = CCSpriteBatchNode::createWithTexture(texture);
         addChild(m_currencyBatchNode, 2);
         m_mainNode = CCNode::create();
+        m_mainNode->setContentSize(CCSizeZero);
         addChild(m_mainNode, 4);
-        m_mainNode->setPosition(CCPoint(winSize.width - 40.f, winSize.height - 5.f + yOffset));
+        CCPoint corner(winSize.width - 40.f, winSize.height - 5.f + yOffset);
+        m_mainNode->setPosition(corner);
 
         auto gsm = GameStatsManager::sharedState();
-        m_orbs = gsm->getStat(kOrbStat) - orbs;
-        m_stars = gsm->getStat(kStarStat) - stars;
-        m_moons = gsm->getStat(kMoonStat) - moons;
-        m_diamonds = gsm->getStat(kDiamondStat) - diamonds;
-        std::string keyStat = arcticwoof::currency::spriteTypeToStat(static_cast<CurrencySpriteType>(keyKind));
-        if (keyStat.empty())
-            keyKind = 0;
-        else
+        m_orbs = gsm->getStat("14") - orbs;
+        m_stars = gsm->getStat("6") - stars;
+        m_moons = gsm->getStat("28") - moons;
+        m_diamonds = gsm->getStat("13") - diamonds;
+        std::string keyStat = arcticwoof::currency::spriteTypeToStat(static_cast<CurrencySpriteType>(keyType));
+        int keyKind = 0;
+        if (!keyStat.empty()) {
             m_keys = gsm->getStat(keyStat.c_str()) - keyCount;
-        std::string shardStat = arcticwoof::currency::spriteTypeToStat(static_cast<CurrencySpriteType>(shardKind));
-        if (shardStat.empty())
-            shardKind = 0;
-        else
+            keyKind = keyType;
+        }
+        std::string shardStat = arcticwoof::currency::spriteTypeToStat(static_cast<CurrencySpriteType>(secondType));
+        int shardKind = 0;
+        if (!shardStat.empty()) {
             m_shards = gsm->getStat(shardStat.c_str()) - shardsCount;
+            shardKind = secondType;
+        }
         m_rewardCount = 0;
 
         if (orbs > 0) {
-            m_orbsSprite = addCounterRow(m_fields->orbsLabel, m_orbs, ccColor3B{150, 255, 255}, -1, CCSprite::createWithSpriteFrameName("currencyOrbIcon_001.png"));
-            m_orbsPosition = counterIconPosition(m_orbsSprite);
-            m_fields->orbsLabel->runAction(makeTintPulse(ccColor3B{0, 255, 255}, ccColor3B{150, 255, 255}));
-            addCounterSparkle(m_orbsSprite, rgbaFromInts(0, 200, 255), rgbaFromInts(0, 0, 150));
+            CCSize size = addCounterLabel(m_orbsLabel, m_orbs, ccColor3B{150, 255, 255}, -1);
+            m_rewardCount++;
+            auto icon = CCSprite::createWithSpriteFrameName("currencyOrbIcon_001.png");
+            m_mainNode->addChild(icon, 3);
+            m_orbsPosition = placeCounterIcon(icon, m_orbsLabel, size);
+            m_orbsSprite = icon;
+            icon->runAction(makeTintPulse(ccColor3B{0, 255, 255}, ccColor3B{150, 255, 255}));
+            addCounterSparkle(m_mainNode, icon, rgba(0, 200, 255), rgba(0, 0, 150));
         }
         if (stars > 0) {
-            m_starsSprite = addCounterRow(m_fields->starsLabel, m_stars, ccColor3B{255, 200, 0}, -1, CCSprite::createWithSpriteFrameName("GJ_bigStar_001.png"), 0.5f);
-            m_starsPosition = counterIconPosition(m_starsSprite);
-            m_fields->starsLabel->runAction(makeTintPulse(ccColor3B{255, 255, 0}, ccColor3B{255, 200, 0}));
-            addCounterSparkle(m_starsSprite, rgbaFromInts(255, 255, 0), rgbaFromInts(200, 0, 0));
+            CCSize size = addCounterLabel(m_starsLabel, m_stars, ccColor3B{255, 200, 0}, -1);
+            m_rewardCount++;
+            auto icon = CCSprite::createWithSpriteFrameName("GJ_bigStar_001.png");
+            icon->setScale(0.5f);
+            m_mainNode->addChild(icon, 3);
+            m_starsPosition = placeCounterIcon(icon, m_starsLabel, size);
+            m_starsSprite = icon;
+            icon->runAction(makeTintPulse(ccColor3B{255, 255, 0}, ccColor3B{255, 200, 0}));
+            addCounterSparkle(m_mainNode, icon, rgba(255, 255, 0), rgba(200, 0, 0));
         }
         if (moons > 0) {
-            m_moonsSprite = addCounterRow(m_fields->moonsLabel, m_moons, ccColor3B{0, 255, 255}, -1, CCSprite::createWithSpriteFrameName("GJ_bigMoon_001.png"), 0.5f);
-            m_moonsPosition = counterIconPosition(m_moonsSprite);
-            m_fields->moonsLabel->runAction(makeTintPulse(ccColor3B{0, 255, 255}, ccColor3B{0, 200, 255}));
-            addCounterSparkle(m_moonsSprite, rgbaFromInts(0, 255, 255), rgbaFromInts(0, 0, 200));
+            CCSize size = addCounterLabel(m_moonsLabel, m_moons, ccColor3B{0, 255, 255}, -1);
+            m_rewardCount++;
+            auto icon = CCSprite::createWithSpriteFrameName("GJ_bigMoon_001.png");
+            icon->setScale(0.5f);
+            m_mainNode->addChild(icon, 3);
+            m_moonsPosition = placeCounterIcon(icon, m_moonsLabel, size);
+            m_moonsSprite = icon;
+            icon->runAction(makeTintPulse(ccColor3B{0, 255, 255}, ccColor3B{0, 200, 255}));
+            addCounterSparkle(m_mainNode, icon, rgba(0, 255, 255), rgba(0, 0, 200));
         }
         if (diamonds > 0) {
-            m_diamondsSprite = addCounterRow(m_fields->diamondsLabel, m_diamonds, ccColor3B{255, 255, 255}, -1, CCSprite::createWithSpriteFrameName("GJ_bigDiamond_001.png"), 0.5f);
-            m_diamondsPosition = counterIconPosition(m_diamondsSprite);
-            addCounterSparkle(m_diamondsSprite, rgbaFromInts(255, 255, 255), rgbaFromInts(150, 255, 255));
+            CCSize size = addCounterLabel(m_diamondsLabel, m_diamonds, ccColor3B{255, 255, 255}, -1);
+            m_rewardCount++;
+            auto icon = CCSprite::createWithSpriteFrameName("GJ_bigDiamond_001.png");
+            icon->setScale(0.5f);
+            m_mainNode->addChild(icon, 3);
+            m_diamondsPosition = placeCounterIcon(icon, m_diamondsLabel, size);
+            m_diamondsSprite = icon;
+            addCounterSparkle(m_mainNode, icon, rgba(255, 255, 255), rgba(150, 255, 255));
         }
         if (keyKind > 0) {
-            m_keysSprite = addCounterRow(m_fields->keysLabel, m_keys, ccColor3B{255, 255, 255}, keyKind, arcticwoof::currency::createSprite(static_cast<CurrencySpriteType>(keyKind), true), kCounterIconScale);
-            m_keysPosition = counterIconPosition(m_keysSprite);
+            CCSize size = addCounterLabel(m_keysLabel, m_keys, ccColor3B{255, 255, 255}, keyKind);
+            m_rewardCount++;
+            auto icon = arcticwoof::currency::createSprite(static_cast<CurrencySpriteType>(keyKind), true);
+            m_mainNode->addChild(icon, 3);
+            m_keysPosition = placeCounterIcon(icon, m_keysLabel, size);
+            icon->setScale(0.65f);
+            m_keysSprite = icon;
         }
         if (shardKind > 0) {
-            m_shardsSprite = addCounterRow(m_fields->shardsLabel, m_shards, ccColor3B{255, 255, 255}, shardKind, arcticwoof::currency::createSprite(static_cast<CurrencySpriteType>(shardKind), true), kCounterIconScale);
-            m_shardsPosition = counterIconPosition(m_shardsSprite);
+            CCSize size = addCounterLabel(m_shardsLabel, m_shards, ccColor3B{255, 255, 255}, shardKind);
+            m_rewardCount++;
+            auto icon = arcticwoof::currency::createSprite(static_cast<CurrencySpriteType>(shardKind), true);
+            m_mainNode->addChild(icon, 3);
+            m_shardsPosition = placeCounterIcon(icon, m_shardsLabel, size);
+            icon->setScale(0.65f);
+            m_shardsSprite = icon;
         }
-        m_objects = CCArray::create();
-        m_objects->retain();
-        addPendingCurrencyRows(position);
+        addCustomRows();
 
+        // the counters slide down into view
         CCPoint restingPosition = m_mainNode->getPosition();
-        m_mainNode->setPosition(restingPosition + CCPoint(0.f, static_cast<float>(m_rewardCount) * kCounterRowHeight + 10.f));
+        m_mainNode->setPosition(m_mainNode->getPosition() + CCPoint(0.f, static_cast<float>(m_rewardCount * 30 + 10)));
         m_mainNode->runAction(CCEaseInOut::create(CCMoveTo::create(time * 0.5f, restingPosition), 2.f));
 
+        m_objects = CCArray::create();
+        m_objects->retain();
         float step = time * 0.2f;
         createObjectsFull(CurrencySpriteType::Orb, orbs, nullptr, position, 0.f);
         createObjectsFull(CurrencySpriteType::Star, stars, nullptr, position, orbs < 1 ? 0.f : step);
         createObjectsFull(CurrencySpriteType::Moon, moons, nullptr, position, orbs > 0 ? step : 0.f);
         createObjectsFull(CurrencySpriteType::Diamond, diamonds, nullptr, position, static_cast<float>((moons > 0) + (orbs > 0) + (stars > 0)) * step);
-
-        auto isLateReward = [](int kind) {
-            return kind == static_cast<int>(CurrencySpriteType::DemonKey) || kind == static_cast<int>(CurrencySpriteType::GoldKey);
-        };
         float later = (static_cast<float>((diamonds > 0) + (moons > 0) + (orbs > 0) + (stars > 0)) * step + 0.1f) * time;
+        float keyDelay = later + ((keyKind == 9 || keyKind == 16) ? 0.2f : 0.f);
+        float shardDelay = later + ((shardKind == 9 || shardKind == 16) ? 0.2f : 0.f);
         if (keyKind != 0)
-            createObjectsFull(static_cast<CurrencySpriteType>(keyKind), keyCount, nullptr, position, later + (isLateReward(keyKind) ? 0.2f : 0.f));
+            createObjectsFull(static_cast<CurrencySpriteType>(keyKind), keyCount, nullptr, position, keyDelay);
         if (shardKind != 0)
-            createObjectsFull(static_cast<CurrencySpriteType>(shardKind), shardsCount, nullptr, position, later + (isLateReward(shardKind) ? 0.2f : 0.f));
-
-        if (!m_particlesAdded && !m_fields->pendingRows.empty()) {
-            m_particlesAdded = true;
-            ccColor3B color = m_fields->customColor;
-            addExplodeWave(position, rgbaFromInts(color.r, color.g, color.b), shadeColor(color, 0.4f), color);
-        }
-
+            createObjectsFull(static_cast<CurrencySpriteType>(shardKind), shardsCount, nullptr, position, shardDelay);
+        for (size_t i = 0; i < m_fields->customRows.size(); i++)
+            createCustomObjects(i, position);
         m_objectsAdded = true;
         scheduleUpdate();
         return true;
     }
 
+    // sets up a launched object the way vanilla does, with the velocities from the mod settings
+    void launchObject(CurrencySprite* object, CCPoint start, CCPoint target, float scale, float spread, float delayBase, bool rotate, bool single) {
+        object->setScale(scale);
+        object->setPosition(start);
+        object->m_unkFloat2 = randomUnit() * 3.f * 4.f * verticalVelocityScale();
+        float direction = randomUnit() > 0.5f ? 1.f : -1.f;
+        object->m_unkFloat1 = randomUnit() * horizontalVelocity() * direction;
+        object->m_unkFloat3 = homingSpeedMultiplier();
+        object->m_remaining = randomUnit() * spread + delayBase;
+        if (rotate) object->setRotation(randomOffset(30.f));
+        object->m_position = target + CCPoint(randomOffset(10.f), 0.f);
+        if (single) object->m_unkFloat2 = (randomUnit() * 0.2f + 2.5f) * 4.f * verticalVelocityScale();
+    }
+
+    // up to 60 objects (extra counts are merged into random ones) burst out of `position`, each trailed by a fireball
+    // until it starts flying; the first call also adds the burst particles and a circle wave
     void createObjectsFull(CurrencySpriteType type, int count, CCSprite* sprite, CCPoint position, float time) {
-        if (count < 1)
-            return;
+        if (Mod::get()->getSettingValue<bool>("disable-custom-currency")) {
+            return CurrencyRewardLayer::createObjectsFull(type, count, sprite, position, time);
+        }
+        if (count < 1) return;
         int kind = static_cast<int>(type);
-        bool single = count == 1 || (kind != static_cast<int>(CurrencySpriteType::Orb) && kind != static_cast<int>(CurrencySpriteType::Star) && kind != static_cast<int>(CurrencySpriteType::Diamond) && kind != static_cast<int>(CurrencySpriteType::Moon));
+        bool single = count == 1 || (static_cast<unsigned int>(kind - 1) > 2 && kind != 15);
         auto created = CCArray::create();
         float base = m_time;
         float spread = m_time * 0.3f;
@@ -559,40 +431,104 @@ class $modify(CurrencyRewardLayer) {
             scale = 1.2f;
             auto director = CCDirector::sharedDirector();
             target = CCPoint(director->getScreenRight() + 30.f, director->getScreenTop() + 30.f);
-            endColor = rgbaFromInts(100, 100, 100);
-        } else if (kind == static_cast<int>(CurrencySpriteType::Orb)) {
+            endColor = rgba(100, 100, 100);
+        } else if (kind == 1) {
             batch = m_orbBatchNode;
-            BurstLook look = orbBurstLook(count, m_time);
-            scale = look.scale;
-            fireballSize = look.fireballSize;
-            startColor = look.startColor;
-            endColor = look.endColor;
-            base = look.base;
-            spread = look.spread;
+            fireballSize = 0.7f;
+            if (count < 10) {
+                spread = 0.2f;
+                base = 0.8f;
+            } else if (count > 400) {
+                spread = 0.9f;
+                scale = 0.8f;
+            } else if (count > 300) {
+                spread = 0.8f;
+                scale = 0.8f;
+            } else if (count > 200) {
+                spread = 0.7f;
+                scale = 0.8f;
+            } else if (count > 100) {
+                spread = 0.6f;
+                scale = 0.9f;
+            } else if (count > 50) {
+                spread = 0.5f;
+                scale = 0.9f;
+            } else if (count > 30) {
+                spread = 0.4f;
+                scale = 0.95f;
+            } else if (count > 20) {
+                scale = 0.95f;
+            }
+            startColor = rgba(0, 200, 255);
+            endColor = rgba(0, 50, 255);
             target = m_orbsPosition;
         } else {
             batch = m_currencyBatchNode;
-            if (kind == static_cast<int>(CurrencySpriteType::Star)) {
+            if (kind == 2) {
                 scale = 0.7f;
                 target = m_starsPosition;
-                startColor = rgbaFromInts(255, 255, 0);
-                endColor = rgbaFromInts(255, 150, 0);
-            } else if (kind == static_cast<int>(CurrencySpriteType::Moon)) {
+                startColor = rgba(255, 255, 0);
+                endColor = rgba(255, 150, 0);
+            } else if (kind == 15) {
                 scale = 0.7f;
                 target = m_moonsPosition;
-                startColor = rgbaFromInts(100, 255, 255);
-                endColor = rgbaFromInts(0, 255, 255);
-            } else if (kind == static_cast<int>(CurrencySpriteType::Diamond)) {
+                startColor = rgba(100, 255, 255);
+                endColor = rgba(0, 255, 255);
+            } else if (kind == 3) {
                 scale = 0.6f;
                 target = m_diamondsPosition;
-                endColor = rgbaFromInts(150, 255, 255);
+                endColor = rgba(150, 255, 255);
                 fireballSize = 1.4f;
             } else {
-                target = (m_fields->shardsLabel && m_fields->shardsLabel->getTag() == kind) ? m_shardsPosition : m_keysPosition;
-                TrailLook look = trailLookFor(type);
-                startColor = rgbaFromInts(look.start.r, look.start.g, look.start.b);
-                endColor = rgbaFromInts(look.end.r, look.end.g, look.end.b);
-                scale = look.scale;
+                target = (m_shardsLabel && m_shardsLabel->getTag() == kind) ? m_shardsPosition : m_keysPosition;
+                scale = 0.8f;
+                int sr = 255, sg = 255, sb = 255, er = 255, eg = 255, eb = 255;
+                switch (kind) {
+                    case 4:
+                        sb = 0;
+                        eg = 150;
+                        eb = 0;
+                        break;
+                    case 5:
+                        sr = 100;
+                        er = 0;
+                        eg = 200;
+                        break;
+                    case 6:
+                        sr = 200;
+                        sb = 0;
+                        er = 0;
+                        eb = 0;
+                        break;
+                    case 7:
+                        sg = 0;
+                        eg = 0;
+                        er = 150;
+                        break;
+                    case 8:
+                        sg = 150;
+                        sb = 0;
+                        eg = 0;
+                        eb = 0;
+                        break;
+                    case 9:
+                        scale = 1.f;
+                        er = 0;
+                        eg = 0;
+                        eb = 0;
+                        break;
+                    case 16:
+                        scale = 1.f;
+                        sg = 200;
+                        sb = 0;
+                        er = 0;
+                        eg = 0;
+                        eb = 0;
+                        break;
+                    default: break;
+                }
+                startColor = rgba(sr, sg, sb);
+                endColor = rgba(er, eg, eb);
             }
         }
 
@@ -604,73 +540,141 @@ class $modify(CurrencyRewardLayer) {
             CurrencySprite* object;
             if (!sprite) {
                 object = arcticwoof::currency::createSprite(type, false);
-                if (object && batch)
-                    batch->addChild(object);
+                if (object) batch->addChild(object);
             } else {
                 object = arcticwoof::currency::createSpriteFromIcon(sprite);
-                if (object)
-                    addChild(object, 10);
+                if (object) addChild(object, 10);
             }
-            if (!object)
-                continue;
+            if (!object) continue;
             if (object->m_burstSprite) {
                 m_orbBatchNode->addChild(object->m_burstSprite, -10);
                 object->m_burstSprite->setPosition(start);
                 object->addFollower(object->m_burstSprite);
                 object->m_propagateScaleChanges = false;
             }
-            object->setScale(scale);
-            object->setPosition(start);
-            object->m_unkFloat2 = randomUnit() * 3.f * 4.f * verticalVelocityScale();
-            float direction = randomUnit() > 0.5f ? 1.f : -1.f;
-            object->m_unkFloat1 = randomUnit() * horizontalVelocity() * direction;
-            object->m_unkFloat3 = homingSpeedMultiplier();
-            object->m_remaining = randomUnit() * spread + delayBase;
-            if (kind != static_cast<int>(CurrencySpriteType::Orb))
-                object->setRotation(randomOffset(30.f));
-            object->m_position = target + CCPoint(randomOffset(10.f), 0.f);
-            if (sprite || single)
-                object->m_unkFloat2 = (randomUnit() * 0.2f + 2.5f) * 4.f * verticalVelocityScale();
-
+            launchObject(object, start, target, scale, spread, delayBase, kind != 1, sprite || single);
             m_objects->addObject(object);
             created->addObject(object);
-
             if (fireballs < kMaxFireballs) {
-                fireballs++;
-                object->m_particleSystem = addBurstFireball(fireballSize, startColor, endColor);
-                if (object->m_particleSystem)
-                    object->m_particleSystem->setPosition(object->getPosition());
+                if (auto fireball = createFireball(fireballSize, startColor, endColor)) {
+                    fireballs++;
+                    addChild(fireball, -1);
+                    object->m_particleSystem = fireball;
+                    fireball->setPosition(object->getPosition());
+                }
             }
         }
-        for (int extra = count - made; extra > 0; extra--) {
+        mergeExtraCounts(created, count - made);
+
+        if (m_particlesAdded && !m_objectsAdded) return;
+        m_particlesAdded = true;
+        ccColor3B waveColor{255, 255, 255};
+        ccColor4F waveStart = rgba(255, 255, 255);
+        ccColor4F waveEnd = rgba(150, 255, 255);
+        if (kind == 1 || kind == 15) {
+            waveColor = ccColor3B{0, 255, 255};
+            waveStart = rgba(0, 255, 255);
+            waveEnd = rgba(0, 150, 255);
+        } else if (kind == 2) {
+            waveColor = ccColor3B{255, 255, 0};
+            waveStart = rgba(255, 255, 0);
+            waveEnd = rgba(255, 150, 0);
+        }
+        addExplodeWave(this, position, waveStart, waveEnd, waveColor);
+    }
+
+    // the counts that did not fit in the 60 objects go to random ones, which grow a little for each
+    static void mergeExtraCounts(CCArray* created, int extra) {
+        if (created->count() == 0) return;
+        for (; extra > 0; extra--) {
             auto object = static_cast<CurrencySprite*>(created->objectAtIndex(
                 geode::utils::random::generate<unsigned int>(0u, created->count())));
             object->m_count++;
-            if (object->getScale() < 3.f)
-                object->setScale(object->getScale() + 0.1f);
+            if (object->getScale() < 3.f) object->setScale(object->getScale() + 0.1f);
+        }
+    }
+
+    // createObjectsFull for a queued currency: its flying sprite (unbatched, so any texture works), tint, shine,
+    // blending and trail particle; looks like an orb burst of the same count
+    void createCustomObjects(size_t rowIndex, CCPoint position) {
+        auto const& row = m_fields->customRows[rowIndex];
+        auto currency = row.currency.data();
+        int count = currency->getCount();
+        CCSprite* source = currency->getFlyingCurrencySprite();
+        ccColor3B color = currency->getColor();
+
+        float base = m_time;
+        float spread = m_time * 0.3f;
+        float scale = 1.f;
+        if (count < 10) {
+            spread = 0.2f;
+            base = 0.8f;
+        } else if (count > 400) {
+            spread = 0.9f;
+            scale = 0.8f;
+        } else if (count > 300) {
+            spread = 0.8f;
+            scale = 0.8f;
+        } else if (count > 200) {
+            spread = 0.7f;
+            scale = 0.8f;
+        } else if (count > 100) {
+            spread = 0.6f;
+            scale = 0.9f;
+        } else if (count > 50) {
+            spread = 0.5f;
+            scale = 0.9f;
+        } else if (count > 30) {
+            spread = 0.4f;
+            scale = 0.95f;
+        } else if (count > 20) {
+            scale = 0.95f;
         }
 
-        if (m_particlesAdded && !m_objectsAdded)
-            return;
-        m_particlesAdded = true;
-        ccColor3B waveColor{255, 255, 255};
-        ccColor4F waveStart = rgbaFromInts(255, 255, 255);
-        ccColor4F waveEnd = rgbaFromInts(150, 255, 255);
-        if (kind == static_cast<int>(CurrencySpriteType::Orb) || kind == static_cast<int>(CurrencySpriteType::Moon)) {
-            waveColor = ccColor3B{0, 255, 255};
-            waveStart = rgbaFromInts(0, 255, 255);
-            waveEnd = rgbaFromInts(0, 150, 255);
-        } else if (kind == static_cast<int>(CurrencySpriteType::Star)) {
-            waveColor = ccColor3B{255, 255, 0};
-            waveStart = rgbaFromInts(255, 255, 0);
-            waveEnd = rgbaFromInts(255, 150, 0);
+        auto created = CCArray::create();
+        float delayBase = m_time * 0.1f + base;
+        int made = 0;
+        int fireballs = 0;
+        for (; made < count && made < kMaxObjects; made++) {
+            CCPoint start = position + CCPoint(randomOffset(10.f), randomOffset(10.f));
+            auto object = arcticwoof::currency::createSprite(source, color, currency->hasShine());
+            if (!object) continue;
+            addChild(object, 10);
+            if (auto glow = object->m_burstSprite) {
+                if (currency->isBlending()) glow->setBlendFunc(ccBlendFunc{GL_SRC_ALPHA, GL_ONE});
+                addChild(glow, -10);
+                glow->setPosition(start);
+                object->addFollower(glow);
+                object->m_propagateScaleChanges = false;
+            }
+            launchObject(object, start, row.position, scale, spread, delayBase, true, count == 1);
+            m_objects->addObject(object);
+            created->addObject(object);
+            m_fields->customObjects.emplace_back(object, rowIndex);
+            if (fireballs < kMaxFireballs) {
+                auto trail = currency->getParticle()
+                                 ? copyParticle(currency->getParticle())
+                                 : createFireball(0.7f, rgba(color.r, color.g, color.b), shadeColor(color, 0.4f));
+                if (trail) {
+                    fireballs++;
+                    addChild(trail, -1);
+                    object->m_particleSystem = trail;
+                    trail->setPosition(object->getPosition());
+                }
+            }
         }
-        addExplodeWave(position, waveStart, waveEnd, waveColor);
+        mergeExtraCounts(created, count - made);
+
+        if (m_particlesAdded && !m_objectsAdded) return;
+        m_particlesAdded = true;
+        addExplodeWave(this, position, rgba(color.r, color.g, color.b), shadeColor(color, 0.4f), color);
     }
 
     void pulseSprite(CCSprite* sprite) {
-        if (sprite->getActionByTag(99))
-            return;
+        if (Mod::get()->getSettingValue<bool>("disable-custom-currency")) {
+            return CurrencyRewardLayer::pulseSprite(sprite);
+        }
+        if (!sprite || sprite->getActionByTag(99)) return;
         auto grow = CCEaseOut::create(CCScaleTo::create(0.08f, sprite->getScale() * 1.5f), 1.8f);
         auto shrink = CCEaseIn::create(CCScaleTo::create(0.08f, sprite->getScale()), 1.8f);
         auto pulse = CCSequence::create(grow, shrink, nullptr);
@@ -678,16 +682,31 @@ class $modify(CurrencyRewardLayer) {
         sprite->runAction(pulse);
     }
 
+    // adds an arrived object's count to its counter
+    void countArrival(CCLabelBMFont* label, int& total, CCSprite* icon, int count) {
+        if (!label) return;
+        total += count;
+        pulseSprite(icon);
+        label->setString(counterText(total).c_str());
+    }
+
+    // returns false if the object is not one of the queued currencies' objects
+    bool countCustomArrival(CurrencySprite* object) {
+        auto& objects = m_fields->customObjects;
+        auto it = std::find_if(objects.begin(), objects.end(), [object](auto const& entry) { return entry.first == object; });
+        if (it == objects.end()) return false;
+        auto& row = m_fields->customRows[it->second];
+        objects.erase(it);
+        countArrival(row.label, row.shown, row.icon, object->m_count);
+        return true;
+    }
+
+    // objects bounce inside the screen until their delay runs out, then home in on their counter
     void update(float dt) {
-        m_elapsed += dt;
-        for (auto const& row : m_fields->pendingRows) {
-            if (!row.icon) continue;
-            CCPoint target = counterIconPosition(row.icon);
-            for (auto object : row.objects) {
-                if (object)
-                    object->m_position = target;
-            }
+        if (Mod::get()->getSettingValue<bool>("disable-custom-currency")) {
+            return CurrencyRewardLayer::update(dt);
         }
+        m_elapsed += dt;
         float frames = dt * 60.f;
         CCSize winSize = CCDirector::sharedDirector()->getWinSize();
         float ceiling = winSize.height - 6.f;
@@ -709,10 +728,8 @@ class $modify(CurrencyRewardLayer) {
                     float divisor = (distance / 10.f + 10.f) / object->m_unkFloat3;
                     float mx = (dx / divisor) * frames;
                     float my = (dy / divisor) * frames;
-                    if ((0.f < dx && dx < mx) || (dx < 0.f && mx < dx))
-                        mx = dx;
-                    if ((0.f < dy && dy < my) || (dy < 0.f && my < dy))
-                        my = dy;
+                    if ((0.f < dx && dx < mx) || (dx < 0.f && mx < dx)) mx = dx;
+                    if ((0.f < dy && dy < my) || (dy < 0.f && my < dy)) my = dy;
                     object->setPosition(CCPoint(mx + position.x, my + position.y));
                     object->m_unkFloat3 = acceleration / m_time + object->m_unkFloat3;
                 } else {
@@ -721,32 +738,27 @@ class $modify(CurrencyRewardLayer) {
                         object->m_particleSystem->removeFromParent();
                         object->m_particleSystem = nullptr;
                     }
-                    if (!settlePendingObject(object)) {
+                    if (!countCustomArrival(object)) {
                         int kind = static_cast<int>(object->m_spriteType);
-                        if (kind == static_cast<int>(CurrencySpriteType::Orb))
-                            addToCounter(m_fields->orbsLabel, m_orbs, m_orbsSprite, object->m_count);
-                        else if (kind == static_cast<int>(CurrencySpriteType::Star))
-                            addToCounter(m_fields->starsLabel, m_stars, m_starsSprite, object->m_count);
-                        else if (kind == static_cast<int>(CurrencySpriteType::Moon))
-                            addToCounter(m_fields->moonsLabel, m_moons, m_moonsSprite, object->m_count);
-                        else if (kind == static_cast<int>(CurrencySpriteType::Diamond))
-                            addToCounter(m_fields->diamondsLabel, m_diamonds, m_diamondsSprite, object->m_count);
-                        else if (!m_fields->shardsLabel || m_fields->shardsLabel->getTag() != kind)
-                            addToCounter(m_fields->keysLabel, m_keys, m_keysSprite, object->m_count);
+                        if (kind == 1)
+                            countArrival(m_orbsLabel, m_orbs, m_orbsSprite, object->m_count);
+                        else if (kind == 2)
+                            countArrival(m_starsLabel, m_stars, m_starsSprite, object->m_count);
+                        else if (kind == 15)
+                            countArrival(m_moonsLabel, m_moons, m_moonsSprite, object->m_count);
+                        else if (kind == 3)
+                            countArrival(m_diamondsLabel, m_diamonds, m_diamondsSprite, object->m_count);
+                        else if (!m_shardsLabel || m_shardsLabel->getTag() != kind)
+                            countArrival(m_keysLabel, m_keys, m_keysSprite, object->m_count);
                         else
-                            addToCounter(m_fields->shardsLabel, m_shards, m_shardsSprite, object->m_count);
+                            countArrival(m_shardsLabel, m_shards, m_shardsSprite, object->m_count);
                     }
-                    object->runAction(CCSequence::create(
-                        CCScaleTo::create(0.1f, 0.1f),
-                        CCCallFunc::create(object,
-                            callfunc_selector(CCNode::removeMeAndCleanup)),
+                    object->runAction(CCSequence::create(CCScaleTo::create(0.1f, 0.1f),
+                        CCCallFunc::create(object, callfunc_selector(CCNode::removeMeAndCleanup)),
                         nullptr));
                     if (object->m_burstSprite) {
-                        object->m_burstSprite->runAction(CCSequence::create(
-                            CCScaleTo::create(0.1f, 0.1f),
-                            CCCallFunc::create(
-                                object->m_burstSprite,
-                                callfunc_selector(CCNode::removeMeAndCleanup)),
+                        object->m_burstSprite->runAction(CCSequence::create(CCScaleTo::create(0.1f, 0.1f),
+                            CCCallFunc::create(object->m_burstSprite, callfunc_selector(CCNode::removeMeAndCleanup)),
                             nullptr));
                     }
                     m_objects->removeObjectAtIndex(index, true);
@@ -755,20 +767,16 @@ class $modify(CurrencyRewardLayer) {
             } else {
                 float speedY = object->m_unkFloat2;
                 object->m_unkFloat2 = speedY - gravity;
-                CCPoint next = position + CCPoint(frames * object->m_unkFloat1,
-                                              (speedY - gravity) * frames);
-                bool heavy = object->m_spriteType == CurrencySpriteType::Star ||
-                             object->m_spriteType == CurrencySpriteType::Moon;
+                CCPoint next = position + CCPoint(frames * object->m_unkFloat1, (speedY - gravity) * frames);
+                bool heavy = static_cast<int>(object->m_spriteType) == 2 || static_cast<int>(object->m_spriteType) == 15;
                 if (next.y > ceiling) {
                     next.y = ceiling;
-                    object->m_unkFloat2 =
-                        heavy ? object->m_unkFloat2 * -0.9f
-                              : (-0.6f - randomUnit() * 0.3f) * object->m_unkFloat2;
+                    object->m_unkFloat2 = heavy ? object->m_unkFloat2 * -0.9f
+                                                : (-0.6f - randomUnit() * 0.3f) * object->m_unkFloat2;
                 } else if (next.y < 6.f) {
                     next.y = 6.f;
-                    float bounced =
-                        heavy ? object->m_unkFloat2 * -0.9f
-                              : (-0.6f - randomUnit() * 0.3f) * object->m_unkFloat2;
+                    float bounced = heavy ? object->m_unkFloat2 * -0.9f
+                                          : (-0.6f - randomUnit() * 0.3f) * object->m_unkFloat2;
                     object->m_unkFloat2 = bounced;
                     if (bounced < 4.f) {
                         float r = randomUnit();
@@ -784,26 +792,24 @@ class $modify(CurrencyRewardLayer) {
                 }
                 object->setPosition(next);
             }
-            if (!removed && object->m_particleSystem)
-                object->m_particleSystem->setPosition(object->getPosition());
-            if (!removed)
-                index++;
+            if (!removed && object->m_particleSystem) object->m_particleSystem->setPosition(object->getPosition());
+            if (!removed) index++;
         }
-        if (m_objects->count() != 0)
-            return;
-        if (!m_fields->pendingRows.empty())
-            flushPendingRows();
+        if (m_objects->count() != 0) return;
+        // a queued currency always ends on its full total, even if an object went missing
+        for (auto& row : m_fields->customRows) {
+            row.shown = row.currency->getValue() + row.currency->getCount();
+            if (row.label) row.label->setString(counterText(row.shown).c_str());
+        }
+        m_fields->customObjects.clear();
         unscheduleUpdate();
         auto grow = CCEaseInOut::create(CCScaleTo::create(0.2f, 1.2f), 2.f);
         auto shrink = CCEaseInOut::create(CCScaleTo::create(0.2f, 1.f), 2.f);
         auto leave = CCEaseInOut::create(
-            CCMoveBy::create(
-                (static_cast<float>(m_rewardCount - 1) * 0.1f + 0.5f) * m_time,
-                CCPoint(0.f, static_cast<float>(m_rewardCount) * kCounterRowHeight + 20.f)),
+            CCMoveBy::create((static_cast<float>(m_rewardCount - 1) * 0.1f + 0.5f) * m_time,
+                CCPoint(0.f, static_cast<float>(m_rewardCount * 30 + 20))),
             2.f);
-        m_mainNode->runAction(CCSequence::create(
-            grow, shrink, leave, CCCallFunc::create(this, callfunc_selector(CCNode::removeMeAndCleanup)), nullptr));
-        if (m_delegate)
-            m_delegate->currencyWillExit(this);
+        m_mainNode->runAction(CCSequence::create(grow, shrink, leave, CCCallFunc::create(this, callfunc_selector(CCNode::removeMeAndCleanup)), nullptr));
+        if (m_delegate) m_delegate->currencyWillExit(this);
     }
 };

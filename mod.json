@@ -8,7 +8,7 @@
 	},
 	"id": "arcticwoof.currency-reward-api",
 	"name": "Currency Reward API",
-	"version": "v1.0.4",
+	"version": "v1.0.5",
 	"developer": "ArcticWoof",
 	"description": "API for adding custom currencies to Currency Reward Layer",
 	"dependencies": {},
@@ -29,11 +29,18 @@
 		"community": "https://discord.gg/gXcppxTNxC"
 	},
 	"settings": {
+		"disable-custom-currency": {
+			"type": "bool",
+			"name": "Disable Custom Currency",
+			"default": false,
+			"description": "Disables all custom currencies from being displayed in the Currency Reward Layer and calls the original `CurrencyRewardLayer::create` function instead of the custom one. <co>Only use if another mod hooks the Currency Reward Layer and causes the game to crash. This also prevents other mods using this API to show their custom currencies.</c>"
+		},
 		"formatted-label":{
 			"type": "bool",
 			"name": "Format Currency Label",
 			"default": true,
-			"description": "The currency label will be formatted with commas and decimal points."
+			"description": "The currency label will be formatted with commas and decimal points.",
+			"enable-if": "!disable-custom-currency"
 		},
 		"title-currency-settings": {
 			"type": "title",
@@ -44,41 +51,47 @@
 			"name": "Horizontal velocity",
 			"default": 5.0,
 			"min": 0.0,
-			"description": "The highest X velocity (left or right, picked at random) of the currency when it is spawned. <cy>Vanilla is 5.0</c>. <cc>m_unkFloat1 in CurrencySprite</c>"
+			"description": "The highest X velocity (left or right, picked at random) of the currency when it is spawned. <cy>Vanilla is 5.0</c>. <cc>m_unkFloat1 in CurrencySprite</c>",
+			"enable-if": "!disable-custom-currency"
 		},
 		"vertical-velocity": {
 			"type": "float",
 			"name": "Vertical velocity",
 			"default": 10.0,
 			"min": 0.0,
-			"description": "The upward Y velocity of the currency when it is spawned. <cy>Vanilla is 10.0</c>. <cc>m_unkFloat2 in CurrencySprite</c>"
+			"description": "The upward Y velocity of the currency when it is spawned. <cy>Vanilla is 10.0</c>. <cc>m_unkFloat2 in CurrencySprite</c>",
+			"enable-if": "!disable-custom-currency"
 		},
 		"homing-speed-multiplier": {
 			"type": "float",
 			"name": "Homing speed multiplier",
 			"default": 1.0,
 			"min": 0.1,
-			"description": "The starting speed multiplier of the currency when it is homing towards the currency main node. <cy>Vanilla is 1</c>. <cc>m_unkFloat3 in CurrencySprite</c>"
+			"description": "The starting speed multiplier of the currency when it is homing towards the currency main node. <cy>Vanilla is 1</c>. <cc>m_unkFloat3 in CurrencySprite</c>",
+			"enable-if": "!disable-custom-currency"
 		},
 		"gravity": {
 			"type": "float",
 			"name": "Gravity",
 			"default": 0.4,
 			"min": 0.0,
-			"description": "How much the gravity of the currency drops every frame (at 60 FPS) before it starts homing. <cy>Vanilla is 0.4.</c>"
+			"description": "How much the gravity of the currency drops every frame (at 60 FPS) before it starts homing. <cy>Vanilla is 0.4.</c>",
+			"enable-if": "!disable-custom-currency"
 		},
 		"homing-acceleration": {
 			"type": "float",
 			"name": "Homing acceleration",
 			"default": 0.1,
 			"min": 0.0,
-			"description": "How much the homing speed multiplier of the currency grows every frame (at 60 FPS) while it is homing. <cy>Vanilla is 0.1.</c>"
+			"description": "How much the homing speed multiplier of the currency grows every frame (at 60 FPS) while it is homing. <cy>Vanilla is 0.1.</c>",
+			"enable-if": "!disable-custom-currency"
 		},
 		"test-currency-button": {
 			"type": "button",
 			"buttons": {
 				"test": "Test Currency Reward Layer"
-			}
+			},
+			"enable-if": "!disable-custom-currency"
 		}
 	}
 }

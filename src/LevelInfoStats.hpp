@@ -10,3 +10,6 @@ void addLevelInfoCurrencyRow(std::string_view id, cocos2d::CCSprite* currency, i
 
 // sets the current value of the row added with this id; does nothing if there is none
 void updateLevelInfoCurrencyRow(std::string_view id, int current);
+
+// removes the row added with this id, from the layer or from the rows waiting for one
+void removeLevelInfoCurrencyRow(std::string_view id);
